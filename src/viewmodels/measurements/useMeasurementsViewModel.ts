@@ -4,7 +4,7 @@ import { splitTimestamp, toTimestamp, validateDateTime } from '../../models/date
 import { toAppError } from '../../models/errors';
 import type { FamilyProfile } from '../../models/FamilyProfile';
 import { MEASUREMENT_TYPES, UNITS_BY_TYPE, type Measurement, type MeasurementType, type MeasurementUnit } from '../../models/Measurement';
-import { parsePositiveNumber } from '../../models/numbers';
+import { parsePositiveNumber, parsePositiveWholeNumber } from '../../models/numbers';
 import { measurementRepository } from '../../repositories/measurementRepository';
 import { profileRepository } from '../../repositories/profileRepository';
 import { useReloadOnFocus } from '../shared/useReloadOnFocus';
@@ -136,12 +136,13 @@ export function useMeasurementsViewModel(profileId: string) {
   async function save() {
     if (saving || !editing) return;
     const isPressure = type === 'blood pressure';
-    const first = parsePositiveNumber(value);
-    const second = parsePositiveNumber(diastolic);
+    // blood pressure is saved as whole numbers; glucose and weight keep their decimals, like 6.1 or 82.4
+    const first = isPressure ? parsePositiveWholeNumber(value) : parsePositiveNumber(value);
+    const second = isPressure ? parsePositiveWholeNumber(diastolic) : null;
     const dateTime = validateDateTime(date, time);
     const next: FormErrors = {
-      value: first === null ? (isPressure ? 'Enter the top number, like 130.' : 'Enter a number above zero.') : '',
-      diastolic: isPressure && second === null ? 'Enter the bottom number, like 85.' : '',
+      value: first === null ? (isPressure ? 'Enter the top number as a whole number, like 130.' : 'Enter a number above zero.') : '',
+      diastolic: isPressure && second === null ? 'Enter the bottom number as a whole number, like 85.' : '',
       date: dateTime.date ?? '',
       time: dateTime.time ?? '',
     };

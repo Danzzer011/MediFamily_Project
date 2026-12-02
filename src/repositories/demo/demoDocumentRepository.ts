@@ -1,6 +1,6 @@
 // DEMONSTRATION DATA — see demoDatabase.ts.
 import { AppError } from '../../models/errors';
-import { isPdf, type MedicalDocument } from '../../models/MedicalDocument';
+import { normalisePickedFile, validatePickedFile, type MedicalDocument } from '../../models/MedicalDocument';
 import type { DocumentRepository } from '../documentRepository';
 import { demoRequest, demoTables, findAccessibleProfile, newDemoId, nowIso, removeWhere, requireDemoAccount } from './demoDatabase';
 import { findForVersionedChange } from './demoVersioning';
@@ -59,9 +59,10 @@ export const demoDocumentRepository: DocumentRepository = {
   async create(profileId, details, file) {
     await demoRequest('write');
     checkAccess(profileId);
-    if (!isPdf(file) && !file.mimeType.startsWith('image/')) {
-      throw new AppError('validation', 'This file type is not supported. Choose a photo (like JPG or PNG) or a PDF.');
-    }
+    // the same supported types as prescription attachments and, later, the storage bucket (R7)
+    const fileProblem = validatePickedFile(file);
+    if (fileProblem) throw new AppError('validation', fileProblem);
+    const checked = normalisePickedFile(file);
     const time = nowIso();
     const created: MedicalDocument = {
       ...details,
@@ -70,9 +71,9 @@ export const demoDocumentRepository: DocumentRepository = {
       createdAt: time,
       updatedAt: time,
       profileId,
-      storagePath: file.uri, // demo only: Phase 2 uploads the file to private storage
-      originalFileName: file.fileName,
-      mimeType: file.mimeType,
+      storagePath: checked.uri, // demo only: Phase 2 uploads the file to private storage
+      originalFileName: checked.fileName,
+      mimeType: checked.mimeType,
     };
     documents.push(created);
     return { ...created };

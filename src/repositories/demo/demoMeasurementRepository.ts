@@ -1,5 +1,6 @@
 // DEMONSTRATION DATA — see demoDatabase.ts.
-import type { Measurement } from '../../models/Measurement';
+import { AppError } from '../../models/errors';
+import { validateMeasurementInput, type Measurement, type MeasurementInput } from '../../models/Measurement';
 import type { MeasurementRepository } from '../measurementRepository';
 import { demoRequest, findAccessibleProfile, newDemoId, nowIso, removeWhere, requireDemoAccount } from './demoDatabase';
 import { findForVersionedChange } from './demoVersioning';
@@ -28,6 +29,12 @@ function checkAccess(profileId: string) {
   findAccessibleProfile(profileId, requireDemoAccount().id);
 }
 
+// The backend checks the same rules as the form (database constraints in Phase 2).
+function checkInput(input: MeasurementInput): void {
+  const problem = validateMeasurementInput(input);
+  if (problem) throw new AppError('validation', problem);
+}
+
 // The reading of this profile, if it is still at the version that was loaded.
 function findCurrent(profileId: string, id: string, expectedVersion: number): Measurement {
   return findForVersionedChange(measurements, (m) => m.id === id && m.profileId === profileId, expectedVersion);
@@ -47,6 +54,7 @@ export const demoMeasurementRepository: MeasurementRepository = {
   async create(profileId, input) {
     await demoRequest('write');
     checkAccess(profileId);
+    checkInput(input);
     const time = nowIso();
     const created: Measurement = { ...input, id: newDemoId('measurement'), version: 1, createdAt: time, updatedAt: time, profileId };
     measurements.push(created);
@@ -56,6 +64,7 @@ export const demoMeasurementRepository: MeasurementRepository = {
   async update(profileId, id, expectedVersion, input) {
     await demoRequest('write');
     checkAccess(profileId);
+    checkInput(input);
     const existing = findCurrent(profileId, id, expectedVersion);
     Object.assign(existing, input, { version: existing.version + 1, updatedAt: nowIso() });
     return { ...existing };

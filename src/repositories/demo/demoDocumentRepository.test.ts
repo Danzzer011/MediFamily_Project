@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it, jest } from '@jest/globals';
 
-import type { MedicalDocument, PickedFile } from '../../models/MedicalDocument';
+import { SUPPORTED_FILE_TYPES, type MedicalDocument, type PickedFile } from '../../models/MedicalDocument';
 import type { DocumentDetails } from '../documentRepository';
 import { setDemoCurrentAccount } from './demoDatabase';
 import { demoDocumentRepository as repository } from './demoDocumentRepository';
@@ -103,5 +103,37 @@ describe('demoDocumentRepository versioning', () => {
 
   it('still refuses unsupported file types when adding', async () => {
     await expect(repository.create(PROFILE, details, { ...file, mimeType: 'text/plain' })).rejects.toMatchObject({ code: 'validation' });
+  });
+});
+
+describe('demoDocumentRepository supported file types', () => {
+  it.each([...SUPPORTED_FILE_TYPES])('saves a %s file', async (mimeType) => {
+    const created = await repository.create(PROFILE, details, { ...file, mimeType });
+    expect(created.mimeType).toBe(mimeType);
+    expect(await find(created.id)).toEqual(created);
+  });
+
+  it('stores the type written the standard way', async () => {
+    const created = await repository.create(PROFILE, details, { ...file, mimeType: 'IMAGE/PNG' });
+    expect(created.mimeType).toBe('image/png');
+  });
+
+  it('saves an image/jpg file as image/jpeg', async () => {
+    const created = await repository.create(PROFILE, details, { ...file, mimeType: 'image/jpg' });
+    expect(created.mimeType).toBe('image/jpeg');
+  });
+
+  it.each(['image/gif', 'image/heif', 'text/plain', 'application/zip', '', undefined])('creates nothing for type %p', async (mimeType) => {
+    const before = await repository.list(PROFILE);
+    const picked = { ...file, mimeType } as PickedFile;
+    await expect(repository.create(PROFILE, details, picked)).rejects.toMatchObject({ code: 'validation' });
+    expect(await repository.list(PROFILE)).toEqual(before);
+  });
+
+  it('creates nothing for a missing or broken file', async () => {
+    const before = await repository.list(PROFILE);
+    await expect(repository.create(PROFILE, details, null as unknown as PickedFile)).rejects.toMatchObject({ code: 'validation' });
+    await expect(repository.create(PROFILE, details, { ...file, uri: '' })).rejects.toMatchObject({ code: 'validation' });
+    expect(await repository.list(PROFILE)).toEqual(before);
   });
 });

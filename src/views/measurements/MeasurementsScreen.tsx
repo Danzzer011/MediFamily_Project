@@ -80,10 +80,10 @@ export default function MeasurementsScreen({ profileId }: { profileId: string })
           {isPressure ? (
             <View style={styles.pair}>
               <View style={styles.half}>
-                <LedgerField label="Top number" tag="Systolic" value={vm.value} onChangeText={vm.setValue} error={vm.errors.value} keyboardType="decimal-pad" />
+                <LedgerField label="Top number" tag="Systolic" value={vm.value} onChangeText={vm.setValue} error={vm.errors.value} keyboardType="number-pad" />
               </View>
               <View style={styles.half}>
-                <LedgerField label="Bottom number" tag="Diastolic" value={vm.diastolic} onChangeText={vm.setDiastolic} error={vm.errors.diastolic} keyboardType="decimal-pad" />
+                <LedgerField label="Bottom number" tag="Diastolic" value={vm.diastolic} onChangeText={vm.setDiastolic} error={vm.errors.diastolic} keyboardType="number-pad" />
               </View>
             </View>
           ) : (

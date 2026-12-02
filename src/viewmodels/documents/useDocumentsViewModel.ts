@@ -4,7 +4,7 @@ import { Platform } from 'react-native';
 import { isValidIsoDate, todayIsoDate } from '../../models/dates';
 import { AppError, toAppError } from '../../models/errors';
 import type { FamilyProfile } from '../../models/FamilyProfile';
-import type { DocumentCategory, MedicalDocument, PickedFile } from '../../models/MedicalDocument';
+import { validatePickedFile, type DocumentCategory, type MedicalDocument, type PickedFile } from '../../models/MedicalDocument';
 import { MAX_DOCUMENT_TITLE_LENGTH, tooLongMessage } from '../../models/text';
 import { documentRepository } from '../../repositories/documentRepository';
 import { profileRepository } from '../../repositories/profileRepository';
@@ -153,7 +153,12 @@ export function useDocumentsViewModel(profileId: string) {
     setErrors((current) => ({ ...current, file: '' }));
     try {
       const picked = source === 'camera' ? await takePhoto() : source === 'image' ? await chooseImage() : await choosePdf();
-      if (picked) setFile(picked);
+      if (picked) {
+        // say straight away when the file cannot be saved (for example a GIF), instead of at Save
+        const problem = validatePickedFile(picked);
+        if (problem) setErrors((current) => ({ ...current, file: problem }));
+        else setFile(picked);
+      }
     } catch (error) {
       setErrors((current) => ({ ...current, file: pickMessage(error, source) }));
     }
@@ -166,7 +171,7 @@ export function useDocumentsViewModel(profileId: string) {
       title: title.trim() ? tooLongMessage(title, MAX_DOCUMENT_TITLE_LENGTH) : 'Enter a title.',
       category: category ? '' : 'Choose a category.',
       date: !date.trim() ? 'Enter the date.' : isValidIsoDate(date.trim()) ? '' : 'Use the format YYYY-MM-DD, e.g. 2026-11-03.',
-      file: mode === 'add' && !file ? 'Take a photo or choose a file.' : '',
+      file: mode === 'add' ? (validatePickedFile(file) ?? '') : '',
     };
     setErrors(next);
     if (next.title || next.category || next.date || next.file || !category) return;
