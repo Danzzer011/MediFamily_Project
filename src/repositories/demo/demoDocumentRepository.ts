@@ -3,6 +3,7 @@ import { AppError } from '../../models/errors';
 import { isPdf, type MedicalDocument } from '../../models/MedicalDocument';
 import type { DocumentRepository } from '../documentRepository';
 import { demoRequest, demoTables, findAccessibleProfile, newDemoId, nowIso, removeWhere, requireDemoAccount } from './demoDatabase';
+import { findForVersionedChange } from './demoVersioning';
 
 const SEED_TIME = '2026-10-01T09:00:00.000Z';
 
@@ -39,13 +40,12 @@ function checkAccess(profileId: string) {
   findAccessibleProfile(profileId, requireDemoAccount().id);
 }
 
-function findOwn(profileId: string, id: string): MedicalDocument {
-  const found = documents.find((d) => d.id === id && d.profileId === profileId);
-  if (!found) throw new AppError('not_found', 'This document no longer exists.');
-  return found;
+// The document of this profile, if it is still at the version that was loaded.
+function findCurrent(profileId: string, id: string, expectedVersion: number): MedicalDocument {
+  return findForVersionedChange(documents, (d) => d.id === id && d.profileId === profileId, expectedVersion);
 }
 
-// No version check on edit or delete yet. The Phase 2 backend adds it.
+// Edits and deletions take the loaded version and change nothing if it is outdated.
 export const demoDocumentRepository: DocumentRepository = {
   async list(profileId) {
     await demoRequest('read');
@@ -78,18 +78,18 @@ export const demoDocumentRepository: DocumentRepository = {
     return { ...created };
   },
 
-  async updateDetails(profileId, id, details) {
+  async updateDetails(profileId, id, expectedVersion, details) {
     await demoRequest('write');
     checkAccess(profileId);
-    const existing = findOwn(profileId, id);
+    const existing = findCurrent(profileId, id, expectedVersion);
     Object.assign(existing, details, { version: existing.version + 1, updatedAt: nowIso() });
     return { ...existing };
   },
 
-  async remove(profileId, id) {
+  async remove(profileId, id, expectedVersion) {
     await demoRequest('write');
     checkAccess(profileId);
-    findOwn(profileId, id);
+    findCurrent(profileId, id, expectedVersion);
     removeWhere(documents, (d) => d.id === id);
     // a prescription keeps its written details, it only loses the link to this document
     for (const prescription of demoTables.prescriptions) {

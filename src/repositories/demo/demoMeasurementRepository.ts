@@ -1,8 +1,8 @@
 // DEMONSTRATION DATA — see demoDatabase.ts.
-import { AppError } from '../../models/errors';
 import type { Measurement } from '../../models/Measurement';
 import type { MeasurementRepository } from '../measurementRepository';
 import { demoRequest, findAccessibleProfile, newDemoId, nowIso, removeWhere, requireDemoAccount } from './demoDatabase';
+import { findForVersionedChange } from './demoVersioning';
 
 const SEED_TIME = '2026-10-01T09:00:00.000Z';
 
@@ -28,13 +28,12 @@ function checkAccess(profileId: string) {
   findAccessibleProfile(profileId, requireDemoAccount().id);
 }
 
-function findOwn(profileId: string, id: string): Measurement {
-  const found = measurements.find((m) => m.id === id && m.profileId === profileId);
-  if (!found) throw new AppError('not_found', 'This measurement no longer exists.');
-  return found;
+// The reading of this profile, if it is still at the version that was loaded.
+function findCurrent(profileId: string, id: string, expectedVersion: number): Measurement {
+  return findForVersionedChange(measurements, (m) => m.id === id && m.profileId === profileId, expectedVersion);
 }
 
-// No version check on edit or delete yet. The Phase 2 backend adds it.
+// Edits and deletions take the loaded version and change nothing if it is outdated.
 export const demoMeasurementRepository: MeasurementRepository = {
   async list(profileId) {
     await demoRequest('read');
@@ -54,18 +53,18 @@ export const demoMeasurementRepository: MeasurementRepository = {
     return { ...created };
   },
 
-  async update(profileId, id, input) {
+  async update(profileId, id, expectedVersion, input) {
     await demoRequest('write');
     checkAccess(profileId);
-    const existing = findOwn(profileId, id);
+    const existing = findCurrent(profileId, id, expectedVersion);
     Object.assign(existing, input, { version: existing.version + 1, updatedAt: nowIso() });
     return { ...existing };
   },
 
-  async remove(profileId, id) {
+  async remove(profileId, id, expectedVersion) {
     await demoRequest('write');
     checkAccess(profileId);
-    findOwn(profileId, id);
+    findCurrent(profileId, id, expectedVersion);
     removeWhere(measurements, (m) => m.id === id);
   },
 };

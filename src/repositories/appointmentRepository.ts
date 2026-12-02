@@ -6,8 +6,13 @@ export type AppointmentRepository = {
   /** Soonest first. */
   list(profileId: string): Promise<Appointment[]>;
   create(profileId: string, input: AppointmentInput): Promise<Appointment>;
-  update(profileId: string, id: string, input: AppointmentInput): Promise<Appointment>;
-  remove(profileId: string, id: string): Promise<void>;
+  /**
+   * Takes the version that was loaded. Throws `AppError('stale_record')` if the appointment
+   * was changed or deleted since, and then changes nothing.
+   */
+  update(profileId: string, id: string, expectedVersion: number, input: AppointmentInput): Promise<Appointment>;
+  /** Takes the version that was loaded; throws `AppError('stale_record')` if it is outdated. */
+  remove(profileId: string, id: string, expectedVersion: number): Promise<void>;
 };
 
 // Phase 1: demonstration data. Replace with the Supabase adapter in Phase 2.

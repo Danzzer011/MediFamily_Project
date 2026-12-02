@@ -39,6 +39,8 @@ export function useAppointmentsViewModel(profileId: string) {
   const [errors, setErrors] = useState<FormErrors>(NO_ERRORS);
   const [formError, setFormError] = useState('');
   const [saving, setSaving] = useState(false);
+  // true after a save or delete was refused because someone else changed or deleted the appointment
+  const [staleRecord, setStaleRecord] = useState(false);
 
   // delete confirmation
   const [pendingDelete, setPendingDelete] = useState<Appointment | null>(null);
@@ -87,6 +89,7 @@ export function useAppointmentsViewModel(profileId: string) {
     setStatus('scheduled'); // new appointments start as scheduled
     setErrors(NO_ERRORS);
     setFormError('');
+    setStaleRecord(false);
   }
 
   function startEditing(appointment: Appointment) {
@@ -100,10 +103,26 @@ export function useAppointmentsViewModel(profileId: string) {
     setStatus(appointment.status);
     setErrors(NO_ERRORS);
     setFormError('');
+    setStaleRecord(false);
   }
 
+  // After a refused save the list is outdated too, so cancelling also shows the latest.
   function cancelEditing() {
+    if (staleRecord) {
+      reloadLatest();
+      return;
+    }
     setEditing(null);
+  }
+
+  // Only when the user asks: throws away the unsaved form and shows the latest saved appointments.
+  function reloadLatest() {
+    setEditing(null);
+    setPendingDelete(null);
+    setFormError('');
+    setDeleteError('');
+    setStaleRecord(false);
+    reload();
   }
 
   async function save() {
@@ -129,23 +148,32 @@ export function useAppointmentsViewModel(profileId: string) {
     setSaving(true);
     setFormError('');
     try {
+      // an edit sends the version that was opened, so it cannot overwrite someone else's newer change
       if (editing === 'new') await appointmentRepository.create(profileId, input);
-      else await appointmentRepository.update(profileId, editing.id, input);
+      else await appointmentRepository.update(profileId, editing.id, editing.version, input);
       setEditing(null);
       reload();
     } catch (error) {
-      setFormError(toAppError(error).message);
+      const appError = toAppError(error);
+      setFormError(
+        appError.code === 'stale_record'
+          ? 'This appointment was changed or deleted by someone else, so your changes were not saved. Your edits are still in the form.'
+          : appError.message,
+      );
+      setStaleRecord(appError.code === 'stale_record'); // the form keeps the user's edits until they choose to reload
     }
     setSaving(false);
   }
 
   function askToDelete(appointment: Appointment) {
     setDeleteError('');
-    setPendingDelete(appointment);
+    setPendingDelete(appointment); // keeps the version that was shown, for the delete request
   }
 
   function cancelDelete() {
     setPendingDelete(null);
+    // nothing typed would be lost when the list was opened directly, so show the latest straight away
+    if (staleRecord && editing === null) reloadLatest();
   }
 
   async function confirmDelete() {
@@ -153,12 +181,18 @@ export function useAppointmentsViewModel(profileId: string) {
     setDeleting(true);
     setDeleteError('');
     try {
-      await appointmentRepository.remove(profileId, pendingDelete.id);
+      await appointmentRepository.remove(profileId, pendingDelete.id, pendingDelete.version);
       setPendingDelete(null);
       setEditing(null); // the edit form belonged to the deleted appointment
       reload();
     } catch (error) {
-      setDeleteError(toAppError(error).message);
+      const appError = toAppError(error);
+      setDeleteError(
+        appError.code === 'stale_record'
+          ? 'This appointment was changed or deleted by someone else, so it was not deleted. Close this message and reload to see the latest version.'
+          : appError.message,
+      );
+      setStaleRecord(appError.code === 'stale_record');
     }
     setDeleting(false);
   }
@@ -195,6 +229,8 @@ export function useAppointmentsViewModel(profileId: string) {
     errors,
     formError,
     saving,
+    staleRecord,
+    reloadLatest,
     setDoctor,
     setDate,
     setTime,

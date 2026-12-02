@@ -70,6 +70,7 @@ export default function AppointmentsScreen({ profileId }: { profileId: string })
         <PageTitle text={vm.isNew ? 'New appointment' : 'Edit appointment'} />
         {vm.formError ? <ErrorBanner message={vm.formError} /> : null}
         <View style={styles.form}>
+          {vm.staleRecord ? <Button title="Discard my edits and load latest" variant="secondary" onPress={vm.reloadLatest} /> : null}
           <LedgerField label="Doctor name" tag="Required" value={vm.doctor} onChangeText={vm.setDoctor} error={vm.errors.doctor} autoCapitalize="words" />
           <View style={styles.pair}>
             <View style={styles.wide}>

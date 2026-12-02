@@ -6,8 +6,13 @@ export type MeasurementRepository = {
   /** Newest first. */
   list(profileId: string): Promise<Measurement[]>;
   create(profileId: string, input: MeasurementInput): Promise<Measurement>;
-  update(profileId: string, id: string, input: MeasurementInput): Promise<Measurement>;
-  remove(profileId: string, id: string): Promise<void>;
+  /**
+   * Takes the version that was loaded. Throws `AppError('stale_record')` if the reading
+   * was changed or deleted since, and then changes nothing.
+   */
+  update(profileId: string, id: string, expectedVersion: number, input: MeasurementInput): Promise<Measurement>;
+  /** Takes the version that was loaded; throws `AppError('stale_record')` if it is outdated. */
+  remove(profileId: string, id: string, expectedVersion: number): Promise<void>;
 };
 
 // Phase 1: demonstration data. Replace with the Supabase adapter in Phase 2.

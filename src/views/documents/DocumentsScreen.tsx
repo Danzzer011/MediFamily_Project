@@ -80,6 +80,7 @@ export default function DocumentsScreen({ profileId }: { profileId: string }) {
         <PageTitle text={adding ? 'New document' : 'Edit document'} />
         {vm.formError ? <ErrorBanner message={vm.formError} /> : null}
         <View style={styles.form}>
+          {vm.staleRecord ? <Button title="Discard my edits and load latest" variant="secondary" onPress={vm.reloadLatest} /> : null}
           <View style={styles.block}>
             <View style={styles.labelRow}>
               <Text style={[styles.label, { color: colors.text }]}>File</Text>

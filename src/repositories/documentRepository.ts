@@ -9,10 +9,16 @@ export type DocumentRepository = {
   /** Newest relevant date first. Includes the attachments of prescriptions. */
   list(profileId: string): Promise<MedicalDocument[]>;
   create(profileId: string, details: DocumentDetails, file: PickedFile): Promise<MedicalDocument>;
-  /** Details only: the file is never replaced. */
-  updateDetails(profileId: string, id: string, details: DocumentDetails): Promise<MedicalDocument>;
-  /** Also unlinks the document from any prescription. The prescription's written details stay (FR07). */
-  remove(profileId: string, id: string): Promise<void>;
+  /**
+   * Details only: the file is never replaced. Takes the version that was loaded and throws
+   * `AppError('stale_record')` if the document was changed or deleted since.
+   */
+  updateDetails(profileId: string, id: string, expectedVersion: number, details: DocumentDetails): Promise<MedicalDocument>;
+  /**
+   * Also unlinks the document from any prescription. The prescription's written details stay (FR07).
+   * Takes the version that was loaded; throws `AppError('stale_record')` if it is outdated.
+   */
+  remove(profileId: string, id: string, expectedVersion: number): Promise<void>;
 };
 
 // Phase 1: demonstration data. Replace with the Supabase adapter in Phase 2.

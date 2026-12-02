@@ -47,6 +47,8 @@ export function useDocumentsViewModel(profileId: string) {
   const [errors, setErrors] = useState<FormErrors>(NO_ERRORS);
   const [formError, setFormError] = useState('');
   const [saving, setSaving] = useState(false);
+  // true after a save or delete was refused because someone else changed or deleted the document
+  const [staleRecord, setStaleRecord] = useState(false);
 
   // delete confirmation
   const [pendingDelete, setPendingDelete] = useState<MedicalDocument | null>(null);
@@ -82,9 +84,11 @@ export function useDocumentsViewModel(profileId: string) {
     setChoosingKind(false);
     setErrors(NO_ERRORS);
     setFormError('');
+    setStaleRecord(false);
     setMode('add');
   }
 
+  // Keeps the opened document, including its version, for the save request.
   function startEditing(document: MedicalDocument) {
     setSelected(document);
     setTitle(document.title);
@@ -92,21 +96,40 @@ export function useDocumentsViewModel(profileId: string) {
     setDate(document.relevantDate);
     setErrors(NO_ERRORS);
     setFormError('');
+    setStaleRecord(false);
     setMode('edit');
   }
 
   function openDocument(document: MedicalDocument) {
     setSelected(document);
+    setStaleRecord(false);
     setMode('view');
   }
 
   function backToList() {
+    setStaleRecord(false);
     setMode('list');
   }
 
   // Cancel in a form: editing goes back to the document, adding goes back to the list.
+  // After a refused save the opened copy is outdated, so go back to the list and show the latest.
   function cancelForm() {
+    if (staleRecord) {
+      reloadLatest();
+      return;
+    }
     setMode(mode === 'edit' && selected ? 'view' : 'list');
+  }
+
+  // Only when the user asks: throws away the unsaved form and shows the latest saved documents.
+  function reloadLatest() {
+    setPendingDelete(null);
+    setSelected(null);
+    setFormError('');
+    setDeleteError('');
+    setStaleRecord(false);
+    setMode('list');
+    reload();
   }
 
   function clearFile() {
@@ -156,7 +179,8 @@ export function useDocumentsViewModel(profileId: string) {
         await documentRepository.create(profileId, details, file);
         setMode('list');
       } else if (selected) {
-        setSelected(await documentRepository.updateDetails(profileId, selected.id, details));
+        // sends the version that was opened, so it cannot overwrite someone else's newer change
+        setSelected(await documentRepository.updateDetails(profileId, selected.id, selected.version, details));
         setMode('view');
       }
       reload();
@@ -166,6 +190,10 @@ export function useDocumentsViewModel(profileId: string) {
         // the repository refused the file: say so at the file field and let the user pick another one
         setErrors((current) => ({ ...current, file: problem.message }));
         setFile(null);
+      } else if (problem.code === 'stale_record') {
+        // the form keeps the user's edits until they choose to reload
+        setFormError('This document was changed or deleted by someone else, so your changes were not saved. Your edits are still in the form.');
+        setStaleRecord(true);
       } else {
         setFormError(problem.message);
       }
@@ -175,11 +203,13 @@ export function useDocumentsViewModel(profileId: string) {
 
   function askToDelete(document: MedicalDocument) {
     setDeleteError('');
-    setPendingDelete(document);
+    setPendingDelete(document); // keeps the version that was shown, for the delete request
   }
 
   function cancelDelete() {
     setPendingDelete(null);
+    // outside a form nothing typed would be lost, so show the latest straight away
+    if (staleRecord && mode !== 'edit') reloadLatest();
   }
 
   async function confirmDelete() {
@@ -187,12 +217,18 @@ export function useDocumentsViewModel(profileId: string) {
     setDeleting(true);
     setDeleteError('');
     try {
-      await documentRepository.remove(profileId, pendingDelete.id);
+      await documentRepository.remove(profileId, pendingDelete.id, pendingDelete.version);
       setPendingDelete(null);
       setMode('list');
       reload();
     } catch (error) {
-      setDeleteError(toAppError(error).message);
+      const problem = toAppError(error);
+      setDeleteError(
+        problem.code === 'stale_record'
+          ? 'This document was changed or deleted by someone else, so it was not deleted. Close this message and reload to see the latest version.'
+          : problem.message,
+      );
+      setStaleRecord(problem.code === 'stale_record');
     }
     setDeleting(false);
   }
@@ -213,6 +249,8 @@ export function useDocumentsViewModel(profileId: string) {
     errors,
     formError,
     saving,
+    staleRecord,
+    reloadLatest,
     setTitle,
     setCategory,
     setDate,

@@ -37,6 +37,8 @@ export function useMeasurementsViewModel(profileId: string) {
   const [errors, setErrors] = useState<FormErrors>(NO_ERRORS);
   const [formError, setFormError] = useState('');
   const [saving, setSaving] = useState(false);
+  // true after a save or delete was refused because someone else changed or deleted the reading
+  const [staleRecord, setStaleRecord] = useState(false);
 
   // delete confirmation
   const [pendingDelete, setPendingDelete] = useState<Measurement | null>(null);
@@ -95,6 +97,7 @@ export function useMeasurementsViewModel(profileId: string) {
     setValue('');
     setDiastolic('');
     setFormError('');
+    setStaleRecord(false);
   }
 
   function startEditing(measurement: Measurement) {
@@ -108,10 +111,26 @@ export function useMeasurementsViewModel(profileId: string) {
     setDiastolic(measurement.diastolic === null ? '' : String(measurement.diastolic));
     setErrors(NO_ERRORS);
     setFormError('');
+    setStaleRecord(false);
   }
 
+  // After a refused save the list is outdated too, so cancelling also shows the latest.
   function cancelEditing() {
+    if (staleRecord) {
+      reloadLatest();
+      return;
+    }
     setEditing(null);
+  }
+
+  // Only when the user asks: throws away the unsaved form and shows the latest saved readings.
+  function reloadLatest() {
+    setEditing(null);
+    setPendingDelete(null);
+    setFormError('');
+    setDeleteError('');
+    setStaleRecord(false);
+    reload();
   }
 
   async function save() {
@@ -139,24 +158,33 @@ export function useMeasurementsViewModel(profileId: string) {
     setSaving(true);
     setFormError('');
     try {
+      // an edit sends the version that was opened, so it cannot overwrite someone else's newer change
       if (editing === 'new') await measurementRepository.create(profileId, input);
-      else await measurementRepository.update(profileId, editing.id, input);
+      else await measurementRepository.update(profileId, editing.id, editing.version, input);
       if (filter !== 'all' && filter !== type) setFilter('all'); // otherwise the saved reading would be hidden
       setEditing(null);
       reload();
     } catch (error) {
-      setFormError(toAppError(error).message);
+      const appError = toAppError(error);
+      setFormError(
+        appError.code === 'stale_record'
+          ? 'This reading was changed or deleted by someone else, so your changes were not saved. Your edits are still in the form.'
+          : appError.message,
+      );
+      setStaleRecord(appError.code === 'stale_record'); // the form keeps the user's edits until they choose to reload
     }
     setSaving(false);
   }
 
   function askToDelete(measurement: Measurement) {
     setDeleteError('');
-    setPendingDelete(measurement);
+    setPendingDelete(measurement); // keeps the version that was shown, for the delete request
   }
 
   function cancelDelete() {
     setPendingDelete(null);
+    // nothing typed would be lost when the list was opened directly, so show the latest straight away
+    if (staleRecord && editing === null) reloadLatest();
   }
 
   async function confirmDelete() {
@@ -164,12 +192,18 @@ export function useMeasurementsViewModel(profileId: string) {
     setDeleting(true);
     setDeleteError('');
     try {
-      await measurementRepository.remove(profileId, pendingDelete.id);
+      await measurementRepository.remove(profileId, pendingDelete.id, pendingDelete.version);
       setPendingDelete(null);
       setEditing(null); // the edit form belonged to the deleted reading
       reload();
     } catch (error) {
-      setDeleteError(toAppError(error).message);
+      const appError = toAppError(error);
+      setDeleteError(
+        appError.code === 'stale_record'
+          ? 'This reading was changed or deleted by someone else, so it was not deleted. Close this message and reload to see the latest version.'
+          : appError.message,
+      );
+      setStaleRecord(appError.code === 'stale_record');
     }
     setDeleting(false);
   }
@@ -197,6 +231,8 @@ export function useMeasurementsViewModel(profileId: string) {
     errors,
     formError,
     saving,
+    staleRecord,
+    reloadLatest,
     changeType,
     setUnit,
     setDate,

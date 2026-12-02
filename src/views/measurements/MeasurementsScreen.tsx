@@ -67,6 +67,7 @@ export default function MeasurementsScreen({ profileId }: { profileId: string })
         <PageTitle text={vm.isNew ? 'New measurement' : 'Edit measurement'} />
         {vm.formError ? <ErrorBanner message={vm.formError} /> : null}
         <View style={styles.form}>
+          {vm.staleRecord ? <Button title="Discard my edits and load latest" variant="secondary" onPress={vm.reloadLatest} /> : null}
           <View style={styles.block}>
             <Text style={[styles.label, { color: colors.text }]}>Type</Text>
             <View accessibilityRole="radiogroup" style={styles.chips}>
