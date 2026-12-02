@@ -2,6 +2,24 @@
 
 This is an [Expo](https://expo.dev) project created with [`create-expo-app`](https://www.npmjs.com/package/create-expo-app).
 
+## MediFamily: connecting to Supabase
+
+The app runs on built-in demo data by default. To use real accounts and saved data:
+
+1. Ask Daniel to add you to the MediFamily Supabase project.
+2. Copy `.env.example` to `.env.local` and fill in the Project URL and publishable key
+   (Supabase dashboard → Project Settings → API). Never commit `.env.local`, and never use the secret key.
+3. Restart Expo so it reads the new values: `npx expo start -c`.
+
+The database is created from the SQL files in `supabase/migrations/`, run in order in the Supabase SQL Editor.
+To give your own table the same access rules as profiles, add `profile_id uuid not null references
+public.family_profiles (id) on delete cascade` and use `public.has_profile_access(profile_id)` in its policies.
+Then switch your repository the same way as `src/repositories/profileRepository.ts`.
+
+The login session is kept by the shared client in `src/config/supabase.ts`. On phones it is saved encrypted
+(AES-256 key in `expo-secure-store`, encrypted session in AsyncStorage, see `src/config/encryptedSessionStorage.ts`);
+on the web it uses the browser's localStorage.
+
 ## Get started
 
 1. Install dependencies

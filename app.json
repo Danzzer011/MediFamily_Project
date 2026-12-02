@@ -40,7 +40,8 @@
           "photosPermission": "MediFamily uses your photos to attach prescriptions and medical documents.",
           "cameraPermission": "MediFamily uses the camera to photograph prescriptions and medical documents."
         }
-      ]
+      ],
+      "expo-secure-store"
     ],
     "experiments": {
       "typedRoutes": true,

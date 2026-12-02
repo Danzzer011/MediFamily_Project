@@ -5,6 +5,7 @@ import { StyleSheet, Text, TextInput, View } from 'react-native';
 import BrandHeader from '../../components/BrandHeader';
 import Button from '../../components/Button';
 import DemoDataNotice from '../../components/DemoDataNotice';
+import { DATA_SOURCE } from '../../config/dataSource';
 import ErrorBanner from '../../components/ErrorBanner';
 import Screen from '../../components/Screen';
 import TextField from '../../components/TextField';
@@ -92,7 +93,7 @@ export default function RegisterScreen() {
         </Link>
       </View>
 
-      <DemoDataNotice />
+      <DemoDataNotice dataSource={DATA_SOURCE} />
     </Screen>
   );
 }

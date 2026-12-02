@@ -4,6 +4,7 @@ import { useSelectedProfile } from '../../context/SelectedProfileContext';
 import { useSession } from '../../context/SessionContext';
 import { toAppError } from '../../models/errors';
 import type { FamilyProfile } from '../../models/FamilyProfile';
+import { profileErrorMessage } from '../../models/profileAccess';
 import { dayParts } from '../../models/dateTime';
 import { needsRefill, stockOf, treatmentStatus } from '../../models/Medication';
 import { capitalize } from '../../models/text';
@@ -12,7 +13,7 @@ import { documentRepository } from '../../repositories/documentRepository';
 import { measurementRepository } from '../../repositories/measurementRepository';
 import { medicationRepository } from '../../repositories/medicationRepository';
 import { prescriptionRepository } from '../../repositories/prescriptionRepository';
-import { profileRepository } from '../../repositories/profileRepository';
+import { profileDeletionIsPermanent, profileRepository } from '../../repositories/profileRepository';
 import { sharingRepository } from '../../repositories/sharingRepository';
 import { clearProfileReminders } from '../../services/medicationReminders';
 import { useReloadOnFocus } from '../shared/useReloadOnFocus';
@@ -73,7 +74,7 @@ export function useProfileDetailsViewModel(profileId: string) {
       .catch((error) => {
         if (!active) return;
         setProfile(null);
-        setLoadError(toAppError(error).message);
+        setLoadError(profileErrorMessage(error));
         clearSelectedProfile(); // no access any more (deleted, revoked or left)
       })
       .finally(() => active && setLoading(false));
@@ -149,7 +150,7 @@ export function useProfileDetailsViewModel(profileId: string) {
       setDeleteError(
         appError.code === 'stale_record'
           ? 'This profile was changed by someone else. The latest version has been loaded — check it, then confirm again.'
-          : appError.message,
+          : profileErrorMessage(appError),
       );
       setDeleting(false);
       if (appError.code === 'stale_record') reload();
@@ -166,6 +167,7 @@ export function useProfileDetailsViewModel(profileId: string) {
     confirmingDelete,
     deleting,
     deleteError,
+    deletionIsPermanent: profileDeletionIsPermanent,
     reload,
     askToDelete,
     cancelDelete,

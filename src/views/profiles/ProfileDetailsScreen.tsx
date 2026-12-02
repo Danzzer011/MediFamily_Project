@@ -4,6 +4,7 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 import Button from '../../components/Button';
 import ConfirmDialog from '../../components/ConfirmDialog';
 import DemoDataNotice from '../../components/DemoDataNotice';
+import { DATA_SOURCE } from '../../config/dataSource';
 import ErrorView from '../../components/ErrorView';
 import Icon from '../../components/ledger/Icon';
 import LedgerScreen from '../../components/ledger/LedgerScreen';
@@ -124,18 +125,23 @@ export default function ProfileDetailsScreen({ profileId }: { profileId: string 
       </View>
 
       <View style={styles.demoNotice}>
-        <DemoDataNotice />
+        <DemoDataNotice dataSource={DATA_SOURCE} />
       </View>
 
       <ConfirmDialog
         visible={vm.confirmingDelete}
         title={`Delete ${profile.name}’s profile?`}
         message={
-          'This permanently deletes the profile and all of its healthcare records and documents — health information, ' +
-          'medications, prescriptions, appointments, measurements and files — for everyone it is shared with. ' +
-          'This cannot be undone.'
+          vm.deletionIsPermanent
+            ? 'This permanently deletes the profile and all of its healthcare records and documents — health information, ' +
+              'medications, prescriptions, appointments, measurements and files — for everyone it is shared with. ' +
+              'This cannot be undone.'
+            : // Supabase step 1 only: say what really happens (FR01 warning, without claiming permanent removal)
+              'The profile will be removed for you and everyone it is shared with, and nobody will be able to open it ' +
+              'again. Its healthcare records and documents are not yet erased from the server: permanent removal is ' +
+              'still being finished. This cannot be undone.'
         }
-        confirmTitle="Delete profile and all records"
+        confirmTitle={vm.deletionIsPermanent ? 'Delete profile and all records' : 'Remove profile for everyone'}
         destructive
         loading={vm.deleting}
         error={vm.deleteError}

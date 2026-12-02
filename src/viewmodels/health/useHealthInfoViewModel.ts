@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 
 import { toAppError } from '../../models/errors';
 import type { BloodType, FamilyProfile, HealthInformation } from '../../models/FamilyProfile';
+import { isProfileAccessLost, profileErrorMessage } from '../../models/profileAccess';
 import { toOptionalText, validateEmergencyContact } from '../../models/validation';
 import { profileRepository } from '../../repositories/profileRepository';
 import { useReloadOnFocus } from '../shared/useReloadOnFocus';
@@ -51,7 +52,7 @@ export function useHealthInfoViewModel(profileId: string) {
       .catch((error) => {
         if (!active) return;
         setProfile(null);
-        setLoadError(toAppError(error).message);
+        setLoadError(profileErrorMessage(error));
       })
       .finally(() => active && setLoading(false));
     return () => {
@@ -137,10 +138,17 @@ export function useHealthInfoViewModel(profileId: string) {
       setSaving(false);
       return true;
     } catch (error) {
+      setSaving(false);
+      // access removed (or profile deleted) while editing: leave the form, show the access message
+      if (isProfileAccessLost(error)) {
+        setEditing(false);
+        setProfile(null);
+        setLoadError(profileErrorMessage(error));
+        return false;
+      }
       const appError = toAppError(error);
       setFormError(appError.message);
       setStaleRecord(appError.code === 'stale_record');
-      setSaving(false);
       return false;
     }
   }

@@ -4,6 +4,7 @@ import { StyleSheet, Text, View } from 'react-native';
 import Button from '../../components/Button';
 import ChoiceChip from '../../components/ChoiceChip';
 import DemoDataNotice from '../../components/DemoDataNotice';
+import { DATA_SOURCE } from '../../config/dataSource';
 import ErrorBanner from '../../components/ErrorBanner';
 import ErrorView from '../../components/ErrorView';
 import Dock from '../../components/ledger/Dock';
@@ -66,7 +67,7 @@ export default function HealthInfoScreen({ profileId }: { profileId: string }) {
           <Button title="Edit health information" onPress={vm.startEditing} />
         </Dock>
         <View style={styles.demoNotice}>
-          <DemoDataNotice />
+          <DemoDataNotice dataSource={DATA_SOURCE} />
         </View>
       </LedgerScreen>
     );
@@ -148,7 +149,7 @@ export default function HealthInfoScreen({ profileId }: { profileId: string }) {
         <Button title="Cancel" variant="secondary" disabled={vm.saving} onPress={vm.cancelEditing} />
       </Dock>
       <View style={styles.demoNotice}>
-        <DemoDataNotice />
+        <DemoDataNotice dataSource={DATA_SOURCE} />
       </View>
     </LedgerScreen>
   );

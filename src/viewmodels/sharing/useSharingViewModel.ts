@@ -4,6 +4,7 @@ import { useSelectedProfile } from '../../context/SelectedProfileContext';
 import { useSession } from '../../context/SessionContext';
 import { toAppError } from '../../models/errors';
 import type { FamilyProfile } from '../../models/FamilyProfile';
+import { isProfileAccessLost, profileErrorMessage } from '../../models/profileAccess';
 import type { ProfileInvitation, ProfileMember } from '../../models/Sharing';
 import { validateEmail } from '../../models/validation';
 import { sharingRepository } from '../../repositories/sharingRepository';
@@ -63,13 +64,24 @@ export function useSharingViewModel(profileId: string) {
       .catch((error) => {
         if (!active) return;
         setProfile(null);
-        setLoadError(toAppError(error).message);
+        setLoadError(profileErrorMessage(error));
+        if (isProfileAccessLost(error)) clearSelectedProfile();
       })
       .finally(() => active && setLoading(false));
     return () => {
       active = false;
     };
-  }, [profileId, reloadKey, account?.id]);
+  }, [profileId, reloadKey, account?.id, clearSelectedProfile]);
+
+  // Access removed (or profile deleted) while this page was open: show the access message
+  // instead of the page. Returns true when that happened.
+  function handleLostAccess(error: unknown): boolean {
+    if (!isProfileAccessLost(error)) return false;
+    setProfile(null);
+    setLoadError(profileErrorMessage(error));
+    clearSelectedProfile();
+    return true;
+  }
 
   function changeInviteEmail(text: string) {
     setInviteEmail(text);
@@ -93,7 +105,7 @@ export function useSharingViewModel(profileId: string) {
       setInviteMessage(`Invitation sent to ${invitation.recipientEmail}.`);
       reload();
     } catch (error) {
-      setInviteError(toAppError(error).message);
+      if (!handleLostAccess(error)) setInviteError(toAppError(error).message);
     }
     setInviting(false);
   }
@@ -106,7 +118,7 @@ export function useSharingViewModel(profileId: string) {
     try {
       await sharingRepository.cancelInvitation(invitation.id, invitation.version);
     } catch (error) {
-      setListError(toAppError(error).message);
+      if (!handleLostAccess(error)) setListError(toAppError(error).message);
     }
     setCancellingId('');
     reload();
@@ -146,8 +158,12 @@ export function useSharingViewModel(profileId: string) {
       if (result === 'done') reload();
       return result;
     } catch (error) {
-      setActionError(toAppError(error).message);
       setActionLoading(false);
+      if (handleLostAccess(error)) {
+        setPendingAction(null);
+        return 'failed';
+      }
+      setActionError(toAppError(error).message);
       return 'failed';
     }
   }

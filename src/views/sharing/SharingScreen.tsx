@@ -4,6 +4,7 @@ import { StyleSheet, Text, View } from 'react-native';
 import Button from '../../components/Button';
 import ConfirmDialog from '../../components/ConfirmDialog';
 import DemoDataNotice from '../../components/DemoDataNotice';
+import { DATA_SOURCE } from '../../config/dataSource';
 import ErrorBanner from '../../components/ErrorBanner';
 import ErrorView from '../../components/ErrorView';
 import Dock from '../../components/ledger/Dock';
@@ -130,7 +131,7 @@ export default function SharingScreen({ profileId }: { profileId: string }) {
       ) : null}
 
       <View style={styles.demoNotice}>
-        <DemoDataNotice />
+        <DemoDataNotice dataSource={DATA_SOURCE} />
       </View>
 
       <ConfirmDialog
