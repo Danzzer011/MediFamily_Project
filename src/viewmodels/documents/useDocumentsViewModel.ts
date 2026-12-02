@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Platform } from 'react-native';
 
 import { isValidIsoDate, todayIsoDate } from '../../models/dates';
@@ -25,9 +25,15 @@ function pickMessage(error: unknown, source: FileSource): string {
   return source === 'camera' ? CAMERA_UNAVAILABLE : 'That file could not be opened. Try another one.';
 }
 
+const LINK_UNAVAILABLE = 'This document is not available. It may have been deleted, or you may no longer have access to it.';
+
 // ViewModel for the Medical Documents page (FR07): list, add, open, edit details and delete.
-export function useDocumentsViewModel(profileId: string) {
+// `documentId` (from ?documentId=…) opens that document once, if it belongs to this profile.
+export function useDocumentsViewModel(profileId: string, documentId?: string) {
   const { reloadKey, reload } = useReloadOnFocus();
+  // the link is handled once per profile and document, not again on every reload
+  const handledLink = useRef('');
+  const [linkNotice, setLinkNotice] = useState('');
 
   const [profile, setProfile] = useState<FamilyProfile | null>(null);
   const [documents, setDocuments] = useState<MedicalDocument[]>([]);
@@ -59,11 +65,25 @@ export function useDocumentsViewModel(profileId: string) {
     if (reloadKey === 0) return;
     let active = true;
     Promise.all([profileRepository.getProfile(profileId), documentRepository.list(profileId)])
-      .then(([loadedProfile, loadedList]) => {
+      .then(async ([loadedProfile, loadedList]) => {
         if (!active) return;
         setLoadError('');
         setProfile(loadedProfile);
         setDocuments(loadedList);
+
+        const linkKey = documentId ? `${profileId}/${documentId}` : '';
+        if (!linkKey || handledLink.current === linkKey) return;
+        handledLink.current = linkKey;
+        // asks for the document of THIS profile only, so another profile's document never shows here
+        const linked = await documentRepository.get(profileId, documentId as string).catch(() => null);
+        if (!active) return;
+        if (linked) {
+          setLinkNotice('');
+          setSelected(linked);
+          setMode('view');
+        } else {
+          setLinkNotice(LINK_UNAVAILABLE); // missing, deleted or not accessible: stay on the list
+        }
       })
       .catch((error) => {
         if (!active) return;
@@ -74,9 +94,13 @@ export function useDocumentsViewModel(profileId: string) {
     return () => {
       active = false;
     };
-  }, [profileId, reloadKey]);
+  }, [profileId, documentId, reloadKey]);
+
+  // Only ever show a document of the profile on screen, even for a moment after the profile changes.
+  const shownDocument = selected !== null && selected.profileId === profileId ? selected : null;
 
   function startAdding() {
+    setLinkNotice('');
     setTitle('');
     setCategory(null);
     setDate(todayIsoDate());
@@ -101,6 +125,7 @@ export function useDocumentsViewModel(profileId: string) {
   }
 
   function openDocument(document: MedicalDocument) {
+    setLinkNotice('');
     setSelected(document);
     setStaleRecord(false);
     setMode('view');
@@ -244,7 +269,8 @@ export function useDocumentsViewModel(profileId: string) {
     loading,
     loadError,
     mode,
-    selected,
+    selected: shownDocument,
+    linkNotice,
     title,
     category,
     date,

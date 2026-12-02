@@ -31,9 +31,9 @@ import { monoFont } from '../../theme/medifamily-theme';
 import { useDocumentsViewModel } from '../../viewmodels/documents/useDocumentsViewModel';
 
 // Medical Documents page (FR07): the selected profile's documents, with add, open, edit details and delete.
-export default function DocumentsScreen({ profileId }: { profileId: string }) {
+export default function DocumentsScreen({ profileId, documentId }: { profileId: string; documentId?: string }) {
   const colors = useThemeColors();
-  const vm = useDocumentsViewModel(profileId);
+  const vm = useDocumentsViewModel(profileId, documentId);
 
   // the header shows the page name while loading, on an error and in the list
   const pageTitle = <Stack.Screen options={{ title: 'Medical documents' }} />;
@@ -204,6 +204,7 @@ export default function DocumentsScreen({ profileId }: { profileId: string }) {
     <LedgerScreen>
       <Stack.Screen options={{ title: 'Medical documents', headerTitle: profile.name, headerBackVisible: true, headerLeft: undefined }} />
       <PageTitle text="Medical documents" />
+      {vm.linkNotice ? <ErrorBanner message={vm.linkNotice} /> : null}
       {vm.documents.length > 0 ? (
         <>
           <SectionLabel label="Newest first" count={vm.documents.length} />

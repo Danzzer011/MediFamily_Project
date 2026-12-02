@@ -56,6 +56,19 @@ export const demoDocumentRepository: DocumentRepository = {
       .map((d) => ({ ...d }));
   },
 
+  async get(profileId, documentId) {
+    await demoRequest('read');
+    try {
+      checkAccess(profileId);
+    } catch (error) {
+      // no access, or no such profile: answer the same as "not found", so nothing is revealed
+      if (error instanceof AppError && (error.code === 'not_allowed' || error.code === 'not_found')) return null;
+      throw error; // e.g. the session has ended
+    }
+    const found = documents.find((d) => d.id === documentId && d.profileId === profileId);
+    return found ? { ...found } : null;
+  },
+
   async create(profileId, details, file) {
     await demoRequest('write');
     checkAccess(profileId);
@@ -90,11 +103,19 @@ export const demoDocumentRepository: DocumentRepository = {
   async remove(profileId, id, expectedVersion) {
     await demoRequest('write');
     checkAccess(profileId);
+    // all checks run before anything changes, so a refused or stale delete changes nothing
     findCurrent(profileId, id, expectedVersion);
+    const time = nowIso();
     removeWhere(documents, (d) => d.id === id);
-    // a prescription keeps its written details, it only loses the link to this document
+    // A prescription keeps its written details, medicines and schedule links; it only loses the
+    // link to this document. Like the backend (FK "set null" + version trigger), losing the link is
+    // a change, so its version goes up and an outdated prescription form cannot bring it back.
     for (const prescription of demoTables.prescriptions) {
-      if (prescription.attachmentDocumentId === id) prescription.attachmentDocumentId = null;
+      if (prescription.attachmentDocumentId === id) {
+        prescription.attachmentDocumentId = null;
+        prescription.version += 1;
+        prescription.updatedAt = time;
+      }
     }
   },
 };

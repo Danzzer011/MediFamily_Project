@@ -1,8 +1,9 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it, jest } from '@jest/globals';
 
 import { SUPPORTED_FILE_TYPES, type MedicalDocument, type PickedFile } from '../../models/MedicalDocument';
+import type { Prescription } from '../../models/Prescription';
 import type { DocumentDetails } from '../documentRepository';
-import { setDemoCurrentAccount } from './demoDatabase';
+import { demoTables, setDemoCurrentAccount } from './demoDatabase';
 import { demoDocumentRepository as repository } from './demoDocumentRepository';
 
 // Only the pretend network delay is skipped; every repository rule runs for real.
@@ -12,6 +13,7 @@ jest.mock('./demoDatabase', () => ({
 }));
 
 const PROFILE = 'demo-profile-father'; // created by the demo account Daniel
+const OTHER_PROFILE = 'demo-profile-grandmother'; // created by Mazen; Daniel only has a pending invitation
 const file: PickedFile = { uri: 'file:///test/scan.jpg', fileName: 'scan.jpg', mimeType: 'image/jpeg' };
 const details: DocumentDetails = { title: 'Test scan', category: 'scan', relevantDate: '2026-11-30' };
 const changed: DocumentDetails = { title: 'Renamed scan', category: 'lab_report', relevantDate: '2026-11-29' };
@@ -135,5 +137,147 @@ describe('demoDocumentRepository supported file types', () => {
     await expect(repository.create(PROFILE, details, null as unknown as PickedFile)).rejects.toMatchObject({ code: 'validation' });
     await expect(repository.create(PROFILE, details, { ...file, uri: '' })).rejects.toMatchObject({ code: 'validation' });
     expect(await repository.list(PROFILE)).toEqual(before);
+  });
+});
+
+describe('demoDocumentRepository get', () => {
+  it('returns an existing document of the profile', async () => {
+    const created = await repository.create(PROFILE, details, file);
+    expect(await repository.get(PROFILE, created.id)).toEqual(created);
+  });
+
+  it('returns a copy, so changing it does not change the saved document', async () => {
+    const created = await repository.create(PROFILE, details, file);
+    const copy = await repository.get(PROFILE, created.id);
+    if (copy) copy.title = 'Changed outside';
+    expect((await repository.get(PROFILE, created.id))?.title).toBe('Test scan');
+  });
+
+  it('returns null for a missing or deleted document', async () => {
+    expect(await repository.get(PROFILE, 'no-such-document')).toBeNull();
+    const created = await repository.create(PROFILE, details, file);
+    await repository.remove(PROFILE, created.id, 1);
+    expect(await repository.get(PROFILE, created.id)).toBeNull();
+  });
+
+  it('returns null, without an error, for a profile the caller cannot access', async () => {
+    setDemoCurrentAccount('demo-account-mazen'); // creator of the grandmother profile, no access to the father profile
+    await expect(repository.create(PROFILE, details, file)).rejects.toMatchObject({ code: 'not_allowed' });
+    const grandmotherDoc = await repository.create(OTHER_PROFILE, details, file);
+    setDemoCurrentAccount('demo-account-daniel'); // only a pending invitee of the grandmother profile
+    await expect(repository.get(OTHER_PROFILE, grandmotherDoc.id)).resolves.toBeNull();
+    await expect(repository.get('no-such-profile', grandmotherDoc.id)).resolves.toBeNull();
+  });
+
+  it('does not return a document of another profile through a profile the caller can open', async () => {
+    setDemoCurrentAccount('demo-account-mazen');
+    const grandmotherDoc = await repository.create(OTHER_PROFILE, details, file);
+    setDemoCurrentAccount('demo-account-daniel');
+    // Daniel can open the father profile, but this document belongs to the grandmother profile
+    await expect(repository.get(PROFILE, grandmotherDoc.id)).resolves.toBeNull();
+  });
+
+  it('lets an accepted member open the document', async () => {
+    const created = await repository.create(PROFILE, details, file);
+    setDemoCurrentAccount('demo-account-mohab'); // accepted member of the father profile
+    expect(await repository.get(PROFILE, created.id)).toEqual(created);
+  });
+});
+
+describe('demoDocumentRepository delete and prescription links', () => {
+  let counter = 0;
+
+  // A prescription of the father profile that links the document, added straight to the demo
+  // table as a test fixture (the prescription module itself is not used or changed here).
+  function linkedPrescription(documentId: string | null): Prescription {
+    counter += 1;
+    const prescription: Prescription = {
+      id: `test-prescription-${counter}`,
+      version: 3,
+      createdAt: '2026-11-01T08:00:00.000Z',
+      updatedAt: '2026-11-01T08:00:00.000Z',
+      profileId: PROFILE,
+      doctorName: 'Dr. Test',
+      speciality: 'Cardiology',
+      visitDate: '2026-11-01',
+      medicines: [
+        { id: `test-medicine-${counter}`, medicineName: 'Metformin 500 mg', dosageInstructions: 'Twice daily', medicationId: 'demo-medication-metformin', position: 0 },
+      ],
+      attachmentDocumentId: documentId,
+    };
+    demoTables.prescriptions.push(prescription);
+    return prescription;
+  }
+
+  function snapshot<T>(value: T): T {
+    return JSON.parse(JSON.stringify(value)) as T;
+  }
+
+  it('clears every link to the deleted document and gives those prescriptions a new version', async () => {
+    const created = await repository.create(PROFILE, details, file);
+    const first = linkedPrescription(created.id);
+    const second = linkedPrescription(created.id);
+    const before = snapshot([first, second]);
+    jest.setSystemTime(new Date('2026-12-01T11:00:00.000Z'));
+
+    await repository.remove(PROFILE, created.id, 1);
+
+    const pairs: [Prescription, Prescription][] = [[first, before[0]], [second, before[1]]];
+    for (const [now, was] of pairs) {
+      expect(now.attachmentDocumentId).toBeNull();
+      expect(now.version).toBe(was.version + 1);
+      expect(now.updatedAt).toBe('2026-12-01T11:00:00.000Z');
+      // the written prescription is unchanged apart from the link, version and timestamp
+      expect({ ...now, attachmentDocumentId: was.attachmentDocumentId, version: was.version, updatedAt: was.updatedAt }).toEqual(was);
+    }
+  });
+
+  it('keeps prescribed medicines and medication schedules unchanged', async () => {
+    const created = await repository.create(PROFILE, details, file);
+    const prescription = linkedPrescription(created.id);
+    const medicinesBefore = snapshot(prescription.medicines);
+    const medicationsBefore = snapshot(demoTables.medications);
+
+    await repository.remove(PROFILE, created.id, 1);
+
+    expect(prescription.medicines).toEqual(medicinesBefore);
+    expect(demoTables.medications).toEqual(medicationsBefore);
+  });
+
+  it('does not touch prescriptions that link another document or none', async () => {
+    const deleted = await repository.create(PROFILE, details, file);
+    const kept = await repository.create(PROFILE, details, file);
+    const otherLink = linkedPrescription(kept.id);
+    const noLink = linkedPrescription(null);
+    const before = snapshot([otherLink, noLink]);
+
+    await repository.remove(PROFILE, deleted.id, 1);
+
+    expect([otherLink, noLink]).toEqual(before);
+  });
+
+  it('changes nothing when the delete is stale', async () => {
+    const created = await repository.create(PROFILE, details, file);
+    const prescription = linkedPrescription(created.id);
+    const current = await repository.updateDetails(PROFILE, created.id, 1, changed); // someone else edited it
+    const before = snapshot(prescription);
+
+    await expect(repository.remove(PROFILE, created.id, 1)).rejects.toMatchObject({ code: 'stale_record' });
+
+    expect(prescription).toEqual(before); // link, version and timestamp unchanged
+    expect(await repository.get(PROFILE, created.id)).toEqual(current);
+  });
+
+  it('changes nothing when the delete is refused for lack of access', async () => {
+    const created = await repository.create(PROFILE, details, file);
+    const prescription = linkedPrescription(created.id);
+    const before = snapshot(prescription);
+    setDemoCurrentAccount('demo-account-mazen');
+
+    await expect(repository.remove(PROFILE, created.id, 1)).rejects.toMatchObject({ code: 'not_allowed' });
+
+    setDemoCurrentAccount('demo-account-daniel');
+    expect(prescription).toEqual(before);
+    expect(await repository.get(PROFILE, created.id)).toEqual(created);
   });
 });
