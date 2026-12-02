@@ -22,6 +22,33 @@ describe('toSupabaseAppError', () => {
     expect(toSupabaseAppError({ code: '42501', message: 'new row violates row-level security policy' }).code).toBe('not_allowed');
   });
 
+  it('treats a missing linked record (foreign key) as not found', () => {
+    const error = toSupabaseAppError({ code: '23503', message: 'insert or update on table "appointments" violates foreign key constraint' });
+    expect(error.code).toBe('not_found');
+  });
+
+  it('treats unreadable input as a validation error', () => {
+    for (const code of ['22P02', '22007', '22008', '22003', '22001', '22023']) {
+      expect(toSupabaseAppError({ code, message: 'invalid input' }).code).toBe('validation');
+    }
+  });
+
+  it('asks the user to log in again when the session has expired', () => {
+    const cases = [
+      { code: 'PGRST303', message: 'JWT expired' },
+      { code: 'PGRST301', message: 'JWT expired' },
+      { code: 'session_expired', message: 'Session expired' },
+      { code: 'refresh_token_not_found', message: 'Invalid Refresh Token: Refresh Token Not Found' },
+      { name: 'AuthSessionMissingError', message: 'Auth session missing!' },
+      { message: 'JWT expired' },
+    ];
+    for (const error of cases) {
+      const mapped = toSupabaseAppError(error);
+      expect(mapped.code).toBe('auth');
+      expect(mapped.message).toBe('Your session has ended. Please log in again.');
+    }
+  });
+
   it('falls back to unknown and keeps existing AppErrors', () => {
     expect(toSupabaseAppError({ message: 'something odd' }).code).toBe('unknown');
     const original = new AppError('auth', 'Incorrect email or password.');

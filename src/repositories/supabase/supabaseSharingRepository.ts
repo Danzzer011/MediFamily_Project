@@ -108,20 +108,23 @@ export const supabaseSharingRepository: SharingRepository = {
   },
 
   // Creator only (enforced by the database).
+  // Creator only, checked by the server function revoke_member. Someone who already left
+  // gives 'stale_record' (reload the list); a profile that is gone gives 'not_found'.
   async revokeMember(profileId, userId) {
-    const removed = unwrap(
-      await getSupabase().from('profile_members').delete().eq('profile_id', profileId).eq('user_id', userId).select('user_id'),
-    ) ?? [];
-    // nothing removed: they already left or were removed (or this account is not the creator)
-    if (removed.length === 0) throw new AppError('stale_record');
+    unwrap(await getSupabase().rpc('revoke_member', { p_profile_id: profileId, p_user_id: userId }));
   },
 
-  // A shared member removes their own access. The creator is not a member, so cannot leave.
+  // A shared member removes their own access (server function leave_profile).
+  // The creator cannot leave their own profile: the server answers 'not_allowed'.
   async leaveProfile(profileId) {
-    const userId = await requireUserId();
-    const removed = unwrap(
-      await getSupabase().from('profile_members').delete().eq('profile_id', profileId).eq('user_id', userId).select('user_id'),
-    ) ?? [];
-    if (removed.length === 0) throw new AppError('not_allowed', 'The creator cannot leave their own profile.');
+    const result = await getSupabase().rpc('leave_profile', { p_profile_id: profileId });
+    try {
+      unwrap(result);
+    } catch (error) {
+      if (error instanceof AppError && error.code === 'not_allowed') {
+        throw new AppError('not_allowed', 'The creator cannot leave their own profile.');
+      }
+      throw error;
+    }
   },
 };

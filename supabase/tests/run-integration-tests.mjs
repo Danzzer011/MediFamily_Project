@@ -322,36 +322,68 @@ async function main() {
     return { pass, actual: `${r.code}; C sees ${cIds.length} profile(s), same id: ${cIds[0] === P}; A's count ${before} -> ${after}` };
   });
 
-  await test(24, 'A', 'Revoke B', 'B loses all access to P', async () => {
-    const { data, error } = await A.client.from('profile_members').delete().eq('profile_id', P).eq('user_id', B.id).select('user_id');
+  await test(24, 'A', 'Revoke B (revoke_member)', 'B loses all access to P', async () => {
+    const r = await rpc(A, 'revoke_member', { p_profile_id: P, p_user_id: B.id });
     const bIds = await visibleProfileIds(B);
     const members = (await rpc(B, 'list_profile_members', { p_profile_id: P })).code;
-    const pass = !error && data.length === 1 && !bIds.includes(P) && members === 'not_found';
-    return { pass, actual: `${error ? codeOf(error) : `${data.length} removed`}; B sees P: ${bIds.includes(P)}; B list members: ${members}` };
+    const pass = r.code === 'ok' && !bIds.includes(P) && members === 'not_found';
+    return { pass, actual: `${r.code}; B sees P: ${bIds.includes(P)}; B list members: ${members}` };
   });
 
   await test(25, 'B (revoked)', 'Edit P with current version', 'not_found', async () =>
     expectCode((await rpc(B, 'update_profile_basic', { p_profile_id: P, p_expected_version: version, p_name: 'Revoked', p_date_of_birth: '1980-01-01' })).code, 'not_found'));
 
-  await test(26, 'C', 'Leave P', 'C loses access; P unchanged for A', async () => {
+  await test(26, 'C', 'Leave P (leave_profile)', 'C loses access; P unchanged for A', async () => {
     const before = await readProfile(A, P);
-    const { data, error } = await C.client.from('profile_members').delete().eq('profile_id', P).eq('user_id', C.id).select('user_id');
+    const r = await rpc(C, 'leave_profile', { p_profile_id: P });
     const cIds = await visibleProfileIds(C);
     const after = await readProfile(A, P);
-    const pass = !error && data.length === 1 && !cIds.includes(P) && after?.version === before.version;
-    return { pass, actual: `${error ? codeOf(error) : `${data.length} removed`}; C sees P: ${cIds.includes(P)}; A's P version ${before.version} -> ${after?.version}` };
+    const pass = r.code === 'ok' && !cIds.includes(P) && after?.version === before.version;
+    return { pass, actual: `${r.code}; C sees P: ${cIds.includes(P)}; A's P version ${before.version} -> ${after?.version}` };
   });
 
-  await test(27, 'A', 'Leave own profile', 'Nothing removed; A keeps access', async () => {
-    const { data, error } = await A.client.from('profile_members').delete().eq('profile_id', P).eq('user_id', A.id).select('user_id');
+  await test(27, 'A', 'Leave own profile (leave_profile)', 'not_allowed; A keeps access', async () => {
+    const r = await rpc(A, 'leave_profile', { p_profile_id: P });
     const still = await readProfile(A, P);
-    return { pass: !error && data.length === 0 && !!still, actual: `${error ? codeOf(error) : `${data.length} removed`}; A has P: ${!!still}` };
+    return { pass: r.code === 'not_allowed' && !!still, actual: `${r.code}; A has P: ${!!still}` };
   });
 
   // B is re-invited and accepts for the deletion cases.
   await rpc(A, 'invite_by_email', { p_profile_id: P, p_email: B.email });
   const bAgain = await pendingInvitation(B, P);
   await rpc(B, 'respond_to_invitation', { p_invitation_id: bAgain.id, p_expected_version: bAgain.version, p_accept: true });
+
+  await test(37, 'A, B', 'Direct DELETE on profile_members (revoke / leave without the functions)', 'Denied both; B still a member', async () => {
+    const aCode = codeOf((await A.client.from('profile_members').delete().eq('profile_id', P).eq('user_id', B.id).select('user_id')).error);
+    const bCode = codeOf((await B.client.from('profile_members').delete().eq('profile_id', P).eq('user_id', B.id).select('user_id')).error);
+    const bStill = (await visibleProfileIds(B)).includes(P);
+    return { pass: aCode === 'denied' && bCode === 'denied' && bStill, actual: `${aCode}, ${bCode}; B still has P: ${bStill}` };
+  });
+
+  await test(38, 'B (member)', 'revoke_member on D and on A', 'not_allowed both', async () => {
+    const onD = (await rpc(B, 'revoke_member', { p_profile_id: P, p_user_id: D.id })).code;
+    const onA = (await rpc(B, 'revoke_member', { p_profile_id: P, p_user_id: A.id })).code;
+    return { pass: onD === 'not_allowed' && onA === 'not_allowed', actual: `${onD}, ${onA}` };
+  });
+
+  await test(39, 'D, A', 'leave_profile / revoke_member on a profile without access or that does not exist', 'not_found each', async () => {
+    const missing = randomUUID();
+    const codes = [
+      (await rpc(D, 'leave_profile', { p_profile_id: P })).code,
+      (await rpc(D, 'revoke_member', { p_profile_id: P, p_user_id: B.id })).code,
+      (await rpc(A, 'leave_profile', { p_profile_id: missing })).code,
+      (await rpc(A, 'revoke_member', { p_profile_id: missing, p_user_id: B.id })).code,
+    ];
+    return { pass: codes.every((c) => c === 'not_found'), actual: codes.join(', ') };
+  });
+
+  await test(40, 'A', 'revoke_member on C (already left), on A, with no user', 'stale_record; validation; validation', async () => {
+    const left = (await rpc(A, 'revoke_member', { p_profile_id: P, p_user_id: C.id })).code;
+    const self = (await rpc(A, 'revoke_member', { p_profile_id: P, p_user_id: A.id })).code;
+    const none = (await rpc(A, 'revoke_member', { p_profile_id: P, p_user_id: null })).code;
+    const still = await readProfile(A, P);
+    return { pass: left === 'stale_record' && self === 'validation' && none === 'validation' && !!still, actual: `${left}, ${self}, ${none}; A has P: ${!!still}` };
+  });
 
   await test(28, 'B (member)', 'request_profile_deletion', 'not_allowed; P unchanged', async () => {
     const code = (await rpc(B, 'request_profile_deletion', { p_profile_id: P, p_expected_version: version })).code;
@@ -463,8 +495,15 @@ async function main() {
     }
     outcomes.push(`A invite ${(await rpc(A, 'invite_by_email', { p_profile_id: P, p_email: D.email })).code}`);
     outcomes.push(`D accept ${(await rpc(D, 'respond_to_invitation', { p_invitation_id: dInvite.id, p_expected_version: dInvite.version, p_accept: true })).code}`);
-    const pass = outcomes.every((o) => o.endsWith('hidden') || o.endsWith('not_found') || o.endsWith('stale_record'));
+    // a profile pending deletion answers not_found everywhere, also for the cancelled invitation
+    const pass = outcomes.every((o) => o.endsWith('hidden') || o.endsWith('not_found'));
     return { pass, actual: outcomes.join(', ') };
+  });
+
+  await test(41, 'B, A', 'After deletion: leave_profile and revoke_member', 'not_found both', async () => {
+    const leave = (await rpc(B, 'leave_profile', { p_profile_id: P })).code;
+    const revoke = (await rpc(A, 'revoke_member', { p_profile_id: P, p_user_id: B.id })).code;
+    return { pass: leave === 'not_found' && revoke === 'not_found', actual: `${leave}, ${revoke}` };
   });
 
   results.push({
