@@ -1,5 +1,7 @@
 import type { ProfileInvitation, ProfileMember } from '../models/Sharing';
+import { DATA_SOURCE } from '../config/dataSource';
 import { demoSharingRepository } from './demo/demoSharingRepository';
+import { supabaseSharingRepository } from './supabase/supabaseSharingRepository';
 
 /**
  * Invitations and memberships (FR09). Only a profile's creator can invite,
@@ -24,5 +26,5 @@ export type SharingRepository = {
   leaveProfile(profileId: string): Promise<void>;
 };
 
-// Phase 1: demonstration data. Replace with the Supabase adapter in Phase 2.
-export const sharingRepository: SharingRepository = demoSharingRepository;
+// Demo data by default; Supabase when EXPO_PUBLIC_DATA_SOURCE=supabase (see src/config/dataSource.ts).
+export const sharingRepository: SharingRepository = DATA_SOURCE === 'supabase' ? supabaseSharingRepository : demoSharingRepository;

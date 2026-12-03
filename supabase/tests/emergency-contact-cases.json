@@ -1,0 +1,13 @@
+[
+  { "name": "Mona Hassan", "phone": "+20 100 555 0101", "valid": true },
+  { "name": "Mona Hassan", "phone": "0100-123-4567", "valid": true },
+  { "name": "Mona Hassan", "phone": "(02) 2345 6789", "valid": true },
+  { "name": "Mona Hassan", "phone": "123456", "valid": true },
+  { "name": "Mona Hassan", "phone": "123456789012345", "valid": true },
+  { "name": "Mona Hassan", "phone": "12345", "valid": false },
+  { "name": "Mona Hassan", "phone": "1234567890123456", "valid": false },
+  { "name": "Mona Hassan", "phone": "call me", "valid": false },
+  { "name": "Mona Hassan", "phone": "12+3456789", "valid": false },
+  { "name": "Mona Hassan", "phone": "", "valid": false },
+  { "name": "   ", "phone": "+20 100 555 0101", "valid": false }
+]

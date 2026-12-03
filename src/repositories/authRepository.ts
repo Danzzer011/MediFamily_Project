@@ -1,5 +1,7 @@
 import type { Account } from '../models/Account';
+import { DATA_SOURCE } from '../config/dataSource';
 import { demoAuthRepository } from './demo/demoAuthRepository';
+import { supabaseAuthRepository } from './supabase/supabaseAuthRepository';
 
 export type RegisterResult = {
   /** True when the provider requires the email address to be confirmed before signing in. */
@@ -17,5 +19,5 @@ export type AuthRepository = {
   onAccountChange(listener: (account: Account | null) => void): () => void;
 };
 
-// Phase 1: demonstration data. Replace with the Supabase adapter in Phase 2.
-export const authRepository: AuthRepository = demoAuthRepository;
+// Demo data by default; Supabase when EXPO_PUBLIC_DATA_SOURCE=supabase (see src/config/dataSource.ts).
+export const authRepository: AuthRepository = DATA_SOURCE === 'supabase' ? supabaseAuthRepository : demoAuthRepository;
