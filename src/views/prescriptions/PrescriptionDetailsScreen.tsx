@@ -25,7 +25,7 @@ export default function PrescriptionDetailsScreen({
   prescriptionId: string;
 }) {
   const colors = useThemeColors();
-  const vm = usePrescriptionDetailsViewModel(prescriptionId);
+  const vm = usePrescriptionDetailsViewModel(profileId, prescriptionId);
 
   async function confirmDelete() {
     const deleted = await vm.confirmDelete();
@@ -100,13 +100,28 @@ export default function PrescriptionDetailsScreen({
       <SectionLabel label="Attachment" />
       <View style={styles.padded}>
         {prescription.attachment ? (
-          <AttachmentPreview
-            file={{
-              uri: prescription.attachment.storagePath,
-              fileName: prescription.attachment.originalFileName,
-              mimeType: prescription.attachment.mimeType,
-            }}
-          />
+          <View style={styles.attachment}>
+            <Text style={[styles.body, { color: colors.text }]}>{prescription.attachment.title}</Text>
+            <AttachmentPreview
+              file={{
+                uri: prescription.attachment.storagePath,
+                fileName: prescription.attachment.originalFileName,
+                mimeType: prescription.attachment.mimeType,
+              }}
+            />
+            {/* the file is a medical document (FR07); it is opened through the shared Documents page */}
+            <LinkAction
+              label="Open in Medical documents"
+              icon="next"
+              accessibilityLabel={`Open ${prescription.attachment.title} in Medical documents`}
+              onPress={() => router.push(`/profiles/${profileId}/documents`)}
+            />
+          </View>
+        ) : prescription.attachmentMissing ? (
+          <Text style={[styles.muted, { color: colors.danger }]}>
+            The attached document was deleted or cannot be opened. The written prescription is unchanged. Edit the prescription to
+            attach another file.
+          </Text>
         ) : (
           <Text style={[styles.muted, { color: colors.textMuted }]}>No photo or PDF attached.</Text>
         )}
@@ -116,7 +131,7 @@ export default function PrescriptionDetailsScreen({
         <Button title="Edit prescription" onPress={() => router.push(`/profiles/${profileId}/prescriptions/${prescription.id}/edit`)} />
       </Dock>
       <View style={[styles.danger, { borderColor: colors.border }]}>
-        <Button title="Delete prescription" variant="danger" onPress={vm.askToDelete} />
+        <Button title="Delete prescription" variant="danger" disabled={vm.deleting} onPress={vm.askToDelete} />
       </View>
       <View style={styles.demoNotice}>
         <DemoDataNotice />
@@ -126,8 +141,8 @@ export default function PrescriptionDetailsScreen({
         visible={vm.confirmingDelete}
         title="Delete this prescription?"
         message={
-          `This deletes the prescription from ${prescription.doctorName} and its medicine list. ` +
-          'Medication schedules created from it and its attached document are kept.'
+          `This deletes the prescription from ${prescription.doctorName} and its written medicine list for everyone ` +
+          'who shares this profile. Medication schedules linked to it and its attached document are kept.'
         }
         confirmTitle="Delete prescription"
         destructive
@@ -149,6 +164,7 @@ const styles = StyleSheet.create({
   body: { fontSize: 15, lineHeight: 21 },
   note: { fontSize: 13, paddingHorizontal: 16, paddingTop: 8 },
   padded: { paddingHorizontal: 16 },
+  attachment: { gap: 8 },
   muted: { fontSize: 15 },
   danger: { marginTop: 28, paddingHorizontal: 16, paddingTop: 16, borderTopWidth: 1 },
   demoNotice: { paddingHorizontal: 16, paddingTop: 20 },

@@ -1,5 +1,6 @@
 import { Stack, ThemeProvider } from 'expo-router';
 
+import MedicationReminderCoordinator from '../components/MedicationReminderCoordinator';
 import SplashScreenController from '../components/SplashScreenController';
 import { SelectedProfileProvider } from '../context/SelectedProfileContext';
 import { SessionProvider, useSession } from '../context/SessionContext';
@@ -11,6 +12,7 @@ export default function RootLayout() {
     <ThemeProvider value={useNavigationTheme()}>
       <SessionProvider>
         <SplashScreenController />
+        <MedicationReminderCoordinator />
         <SelectedProfileProvider>
           <RootNavigator />
         </SelectedProfileProvider>

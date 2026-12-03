@@ -1,14 +1,8 @@
 // DEMONSTRATION DATA — see demoDatabase.ts.
 import { AppError } from '../../models/errors';
 import type { Medication, MedicationInput, MedicationStock } from '../../models/Medication';
-import {
-  validateDosageInstructions,
-  validateMedicationName,
-  validateReminderTime,
-  validateStockUnit,
-  validateTreatmentEnd,
-  validateTreatmentStart,
-} from '../../models/validation';
+import { medicationInputProblem } from '../../models/medicationValidation';
+import { stockProblem } from '../../models/stock';
 import type { MedicationRepository } from '../medicationRepository';
 import {
   demoRequest,
@@ -20,32 +14,17 @@ import {
   requireDemoAccount,
 } from './demoDatabase';
 
-// The backend checks the same rules as the form (database constraints in Phase 2).
+// The backend checks the same rules as the form (database constraints in Phase 2),
+// so a request that skips the form still cannot store an invalid schedule.
 function checkInput(input: MedicationInput): void {
-  const problem =
-    validateMedicationName(input.name) ??
-    validateDosageInstructions(input.dosageInstructions) ??
-    validateTreatmentStart(input.treatmentStart) ??
-    validateTreatmentEnd(input.treatmentStart, input.treatmentEnd ?? '');
+  const problem = medicationInputProblem(input);
   if (problem) throw new AppError('validation', problem);
-  if (input.reminderTimes.length === 0) {
-    throw new AppError('validation', 'Add at least one daily reminder time.');
-  }
-  if (input.reminderTimes.some((time) => validateReminderTime(time) !== null)) {
-    throw new AppError('validation', 'Every reminder time must be written as HH:mm.');
-  }
-  if (new Set(input.reminderTimes).size !== input.reminderTimes.length) {
-    throw new AppError('validation', 'Each reminder time can only be added once.');
-  }
 }
 
-// FR06: tracked stock has all three fields, with amounts of zero or more.
+// FR06: tracked stock has all three fields, with finite amounts of zero or more.
 function checkStock(stock: MedicationStock): void {
-  const unitProblem = validateStockUnit(stock.stockUnit);
-  if (unitProblem) throw new AppError('validation', unitProblem);
-  if (!(stock.remainingQuantity >= 0) || !(stock.refillThreshold >= 0)) {
-    throw new AppError('validation', 'The quantity and refill threshold must be 0 or more.');
-  }
+  const problem = stockProblem(stock);
+  if (problem) throw new AppError('validation', problem);
 }
 
 function copyMedication(medication: Medication): Medication {
@@ -128,7 +107,8 @@ export const demoMedicationRepository: MedicationRepository = {
     await demoRequest('write');
     findCurrentMedication(medicationId, expectedVersion);
     removeWhere(demoTables.medications, (m) => m.id === medicationId);
-    // prescriptions keep the written medicine; only the link is cleared, which changes their version
+    // prescriptions keep the written medicine; only the link is cleared, which changes their
+    // version so an open prescription form cannot restore the removed link (data plan §7)
     for (const prescription of demoTables.prescriptions) {
       const linked = prescription.medicines.filter((item) => item.medicationId === medicationId);
       if (linked.length === 0) continue;

@@ -68,6 +68,11 @@ export function daysUntil(timestamp: IsoTimestamp, timeZone: string, now: Date =
   return Math.round((midnight(timestamp) - midnight(now.toISOString())) / 86400000);
 }
 
+// Today's calendar date in a time zone, e.g. the profile's (FR03 treatment periods use it).
+export function todayInTimeZone(timeZone: string, now: Date = new Date()): IsoDate {
+  return splitTimestamp(now.toISOString(), timeZone).date;
+}
+
 // "Africa/Cairo" -> "Cairo time"
 export function zoneLabel(timeZone: string): string {
   return `${(timeZone.split('/').pop() ?? timeZone).replace(/_/g, ' ')} time`;

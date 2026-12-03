@@ -1,4 +1,5 @@
 import { router, Stack } from 'expo-router';
+import { useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 
 import Button from '../../components/Button';
@@ -18,6 +19,7 @@ import { useThemeColors } from '../../theme';
 import {
   useMedicationFormViewModel,
   type FromPrescription,
+  type SaveOutcome,
 } from '../../viewmodels/medications/useMedicationFormViewModel';
 
 // Add medication (no medicationId) or edit / remove one (FR03).
@@ -34,15 +36,21 @@ export default function MedicationFormScreen({
   const colors = useThemeColors();
   const vm = useMedicationFormViewModel(profileId, medicationId, fromPrescription);
   const title = vm.isEditing ? 'Edit medication' : 'Add medication';
+  // a message to read after a successful save (reminders or prescription link not updated)
+  const [savedNotice, setSavedNotice] = useState('');
+
+  function finish(outcome: SaveOutcome) {
+    if (!outcome.done) return;
+    if (outcome.warning) setSavedNotice(outcome.warning);
+    else router.back();
+  }
 
   async function save() {
-    const saved = await vm.save();
-    if (saved) router.back();
+    finish(await vm.save());
   }
 
   async function confirmDelete() {
-    const deleted = await vm.confirmDelete();
-    if (deleted) router.back();
+    finish(await vm.confirmDelete());
   }
 
   if (vm.loading) return <LoadingView message="Loading medication…" />;
@@ -54,6 +62,18 @@ export default function MedicationFormScreen({
     <LedgerScreen>
       <Stack.Screen options={{ title }} />
       <PageTitle text={title} />
+      {vm.profileName ? <Text style={[styles.subtitle, { color: colors.textMuted }]}>For {vm.profileName}</Text> : null}
+      {vm.fromPrescription ? (
+        <View style={[styles.fromPrescription, { backgroundColor: colors.notice, borderColor: colors.border }]}>
+          <Text style={[styles.fromTitle, { color: colors.text }]}>From a prescription</Text>
+          <Text style={[styles.hint, { color: colors.text }]}>
+            Written instructions: {vm.fromPrescription.dosage.trim() || 'none written'}
+          </Text>
+          <Text style={[styles.hint, { color: colors.textMuted }]}>
+            Enter the exact daily times and the start date. MediFamily does not guess a schedule from the written text.
+          </Text>
+        </View>
+      ) : null}
       {vm.formError || vm.staleRecord ? (
         <View style={styles.padded}>
           {vm.formError ? <ErrorBanner message={vm.formError} /> : null}
@@ -130,10 +150,20 @@ export default function MedicationFormScreen({
         <Button title={vm.isEditing ? 'Save changes' : 'Add medication'} loading={vm.saving} onPress={save} />
         <Button title="Cancel" variant="secondary" disabled={vm.saving} onPress={() => router.back()} />
       </Dock>
-      {vm.isEditing ? (
-        <View style={[styles.danger, { borderColor: colors.border }]}>
-          <Button title="Remove medication" variant="danger" disabled={vm.saving} onPress={vm.askToDelete} />
-        </View>
+      {vm.isEditing && medicationId ? (
+        <>
+          <View style={styles.padded}>
+            <LinkAction
+              label="Update medicine stock"
+              icon="next"
+              accessibilityLabel={`Update the stock of ${vm.name.trim() || 'this medication'}`}
+              onPress={() => router.push(`/profiles/${profileId}/medications/${medicationId}/stock`)}
+            />
+          </View>
+          <View style={[styles.danger, { borderColor: colors.border }]}>
+            <Button title="Remove medication" variant="danger" disabled={vm.saving} onPress={vm.askToDelete} />
+          </View>
+        </>
       ) : null}
       <View style={styles.demoNotice}>
         <DemoDataNotice />
@@ -153,12 +183,23 @@ export default function MedicationFormScreen({
         onConfirm={confirmDelete}
         onCancel={vm.cancelDelete}
       />
+      <ConfirmDialog
+        visible={savedNotice !== ''}
+        title="Saved"
+        message={savedNotice}
+        confirmTitle="OK"
+        onConfirm={() => router.back()}
+        onCancel={() => router.back()}
+      />
     </LedgerScreen>
   );
 }
 
 const styles = StyleSheet.create({
   padded: { paddingHorizontal: 16, gap: 12 },
+  subtitle: { fontSize: 15, paddingHorizontal: 16, marginTop: -6, marginBottom: 12 },
+  fromPrescription: { marginHorizontal: 16, marginBottom: 12, borderWidth: 1, borderRadius: 8, padding: 12, gap: 4 },
+  fromTitle: { fontSize: 15, fontWeight: '700' },
   form: { paddingHorizontal: 16, gap: 14 },
   hint: { fontSize: 13, lineHeight: 18 },
   error: { fontSize: 13, fontWeight: '600' },

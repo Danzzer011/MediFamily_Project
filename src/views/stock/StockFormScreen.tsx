@@ -18,13 +18,14 @@ import { useThemeColors } from '../../theme';
 import { useStockFormViewModel } from '../../viewmodels/stock/useStockFormViewModel';
 
 // Update one medication's stock by hand (FR06).
-export default function StockFormScreen({ medicationId }: { medicationId: string }) {
+export default function StockFormScreen({ profileId, medicationId }: { profileId: string; medicationId: string }) {
   const colors = useThemeColors();
-  const vm = useStockFormViewModel(medicationId);
+  const vm = useStockFormViewModel(profileId, medicationId);
 
   async function save() {
-    const saved = await vm.save();
-    if (saved) router.back();
+    const outcome = await vm.save();
+    // 'confirm_stop_tracking' opens the dialog below; 'not_saved' keeps the typed values on the page
+    if (outcome === 'saved' || outcome === 'nothing_to_save') router.back();
   }
 
   async function confirmStopTracking() {
@@ -55,7 +56,7 @@ export default function StockFormScreen({ medicationId }: { medicationId: string
       <View style={styles.form}>
         <View style={styles.quantityRow}>
           <View style={styles.step}>
-            <Button title="− 1" variant="secondary" onPress={() => vm.adjustQuantity(-1)} />
+            <Button title="− 1" variant="secondary" disabled={!vm.canDecrease || vm.saving} onPress={() => vm.adjustQuantity(-1)} />
           </View>
           <View style={styles.quantityField}>
             <LedgerField
@@ -68,7 +69,7 @@ export default function StockFormScreen({ medicationId }: { medicationId: string
             />
           </View>
           <View style={styles.step}>
-            <Button title="+ 1" variant="secondary" onPress={() => vm.adjustQuantity(1)} />
+            <Button title="+ 1" variant="secondary" disabled={vm.saving} onPress={() => vm.adjustQuantity(1)} />
           </View>
         </View>
 
@@ -88,7 +89,7 @@ export default function StockFormScreen({ medicationId }: { medicationId: string
           value={vm.threshold}
           onChangeText={vm.changeThreshold}
           error={vm.thresholdError}
-          hint="Uses the same unit as the quantity."
+          hint="Uses the same unit as the quantity. If the stock is not known, leave all three stock fields blank."
           placeholder="e.g. 7"
           keyboardType="decimal-pad"
         />

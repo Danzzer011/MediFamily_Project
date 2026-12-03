@@ -3,6 +3,7 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import Button from '../../components/Button';
 import DemoDataNotice from '../../components/DemoDataNotice';
+import ErrorBanner from '../../components/ErrorBanner';
 import ErrorView from '../../components/ErrorView';
 import Icon from '../../components/ledger/Icon';
 import LedgerList from '../../components/ledger/LedgerList';
@@ -11,7 +12,8 @@ import PageTitle from '../../components/ledger/PageTitle';
 import Pill from '../../components/ledger/Pill';
 import SectionLabel from '../../components/ledger/SectionLabel';
 import LoadingView from '../../components/LoadingView';
-import { needsRefill, stockOf, type Medication } from '../../models/Medication';
+import type { Medication } from '../../models/Medication';
+import { formatAmount, refillStatus, stockSummary } from '../../models/stock';
 import { useThemeColors } from '../../theme';
 import { useStockViewModel } from '../../viewmodels/stock/useStockViewModel';
 
@@ -26,14 +28,21 @@ export default function StockScreen({ profileId }: { profileId: string }) {
     return <ErrorView message={vm.loadError} actionTitle="Back to profiles" onAction={() => router.dismissTo('/')} />;
   }
 
-  const tracked = vm.medications.filter((m) => stockOf(m) !== null && !needsRefill(m));
-  const notTracked = vm.medications.filter((m) => stockOf(m) === null);
+  const tracked = vm.inStock;
+  const notTracked = vm.notRecorded;
   const openStock = (medication: Medication) => router.push(`/profiles/${profileId}/medications/${medication.id}/stock`);
 
   return (
     <LedgerScreen>
       <Stack.Screen options={{ title: `${vm.profileName} · Medicine stock` }} />
       <PageTitle text="Medicine stock" />
+      <Text style={[styles.subtitle, { color: colors.textMuted }]}>For {vm.profileName}</Text>
+      {vm.refreshError ? (
+        <View style={styles.padded}>
+          <ErrorBanner message={vm.refreshError} />
+          <Button title="Try again" variant="secondary" onPress={vm.reload} />
+        </View>
+      ) : null}
 
       {vm.refillAlerts.length > 0 ? (
         <View
@@ -42,7 +51,7 @@ export default function StockScreen({ profileId }: { profileId: string }) {
           <Text style={[styles.alertTitle, { color: colors.danger }]}>Refill needed ({vm.refillAlerts.length})</Text>
           {vm.refillAlerts.map((medication) => (
             <Text key={medication.id} style={[styles.alertText, { color: colors.text }]}>
-              {medication.name}: {medication.remainingQuantity} {medication.stockUnit} left
+              {medication.name}: {stockSummary(medication)}, alert at {formatAmount(medication.refillThreshold ?? 0)} or less
             </Text>
           ))}
         </View>
@@ -80,7 +89,7 @@ export default function StockScreen({ profileId }: { profileId: string }) {
           ) : null}
           {notTracked.length > 0 ? (
             <>
-              <SectionLabel label="Not tracked" count={notTracked.length} />
+              <SectionLabel label="Stock not recorded" count={notTracked.length} />
               <LedgerList>
                 {notTracked.map((m) => (
                   <StockRow key={m.id} medication={m} onPress={() => openStock(m)} />
@@ -100,11 +109,19 @@ export default function StockScreen({ profileId }: { profileId: string }) {
 }
 
 // One medication's stock: the amount left in large type, like a measurement reading.
-// Untracked stock is shown as "Not tracked", never as zero.
+// Unknown stock is shown as "Not recorded", never as zero.
 function StockRow({ medication, onPress }: { medication: Medication; onPress: () => void }) {
   const colors = useThemeColors();
-  const stock = stockOf(medication);
-  const refill = needsRefill(medication);
+  const status = refillStatus(medication);
+  const refill = status === 'refill_needed';
+  const stock =
+    status === 'not_recorded'
+      ? null
+      : {
+          remainingQuantity: formatAmount(medication.remainingQuantity ?? 0),
+          stockUnit: medication.stockUnit,
+          refillThreshold: formatAmount(medication.refillThreshold ?? 0),
+        };
 
   return (
     <Pressable
@@ -127,7 +144,7 @@ function StockRow({ medication, onPress }: { medication: Medication; onPress: ()
             </Text>
           </>
         ) : (
-          <Text style={[styles.notTracked, { color: colors.textMuted }]}>Not tracked — tap to record the stock</Text>
+          <Text style={[styles.notTracked, { color: colors.textMuted }]}>Not recorded — tap to record the stock</Text>
         )}
       </View>
       <Icon name="next" size={18} color={colors.textMuted} />
@@ -136,6 +153,8 @@ function StockRow({ medication, onPress }: { medication: Medication; onPress: ()
 }
 
 const styles = StyleSheet.create({
+  subtitle: { fontSize: 15, paddingHorizontal: 16, marginTop: -6, marginBottom: 12 },
+  padded: { paddingHorizontal: 16, paddingBottom: 12, gap: 10 },
   alert: { marginHorizontal: 16, borderWidth: 1, borderLeftWidth: 4, borderRadius: 8, padding: 14, gap: 4 },
   alertTitle: { fontSize: 15, fontWeight: '700' },
   alertText: { fontSize: 15 },

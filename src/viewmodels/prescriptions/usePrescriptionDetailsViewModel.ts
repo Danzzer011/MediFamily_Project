@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 
 import { toAppError } from '../../models/errors';
 import type { Medication } from '../../models/Medication';
@@ -7,10 +7,11 @@ import { medicationRepository } from '../../repositories/medicationRepository';
 import { prescriptionRepository } from '../../repositories/prescriptionRepository';
 import { useReloadOnFocus } from '../shared/useReloadOnFocus';
 
-// ViewModel for one prescription's page (FR04): its details, medicines with their
-// linked schedules, the attachment, and deleting it.
-export function usePrescriptionDetailsViewModel(prescriptionId: string) {
-  const { reloadKey, reload } = useReloadOnFocus();
+// ViewModel for one prescription's page (FR04): its details, medicines with their linked
+// schedules, the attachment, and deleting it. Deleting removes only the prescription and its
+// medicine rows; linked medication schedules and the attached document are kept.
+export function usePrescriptionDetailsViewModel(profileId: string, prescriptionId: string) {
+  const { reloadKey, reload } = useReloadOnFocus({ onForeground: true });
 
   const [prescription, setPrescription] = useState<PrescriptionWithAttachment | null>(null);
   const [medications, setMedications] = useState<Medication[]>([]);
@@ -19,15 +20,19 @@ export function usePrescriptionDetailsViewModel(prescriptionId: string) {
   const [confirmingDelete, setConfirmingDelete] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [deleteError, setDeleteError] = useState('');
+  const busy = useRef(false); // blocks a second tap before React has re-rendered
 
   useEffect(() => {
     if (reloadKey === 0) return;
     let active = true;
-    prescriptionRepository
-      .getPrescription(prescriptionId)
-      .then(async (loaded) => {
-        const profileMedications = await medicationRepository.listMedications(loaded.profileId);
+    Promise.all([prescriptionRepository.getPrescription(prescriptionId), medicationRepository.listMedications(profileId)])
+      .then(([loaded, profileMedications]) => {
         if (!active) return;
+        if (loaded.profileId !== profileId) {
+          setPrescription(null);
+          setLoadError('This prescription is not part of this profile.');
+          return;
+        }
         setLoadError('');
         setPrescription(loaded);
         setMedications(profileMedications);
@@ -41,7 +46,7 @@ export function usePrescriptionDetailsViewModel(prescriptionId: string) {
     return () => {
       active = false;
     };
-  }, [prescriptionId, reloadKey]);
+  }, [profileId, prescriptionId, reloadKey]);
 
   // the schedule a prescribed medicine is linked to, if it still exists
   function linkedMedication(medicationId: string | null): Medication | null {
@@ -60,24 +65,26 @@ export function usePrescriptionDetailsViewModel(prescriptionId: string) {
 
   // returns true when the prescription was deleted
   async function confirmDelete(): Promise<boolean> {
-    if (!prescription || deleting) return false;
+    if (!prescription || busy.current) return false;
+    busy.current = true;
     setDeleting(true);
     setDeleteError('');
     try {
       await prescriptionRepository.deletePrescription(prescription.id, prescription.version);
-      setDeleting(false);
       setConfirmingDelete(false);
       return true;
     } catch (error) {
       const appError = toAppError(error);
       setDeleteError(
         appError.code === 'stale_record'
-          ? 'This prescription was changed by someone else. The latest version has been loaded — check it, then confirm again.'
+          ? 'This prescription was changed or deleted by someone else, so it was not deleted. The latest version is being loaded — check it, then confirm again.'
           : appError.message,
       );
-      setDeleting(false);
       if (appError.code === 'stale_record') reload();
       return false;
+    } finally {
+      busy.current = false;
+      setDeleting(false);
     }
   }
 
@@ -88,6 +95,7 @@ export function usePrescriptionDetailsViewModel(prescriptionId: string) {
     confirmingDelete,
     deleting,
     deleteError,
+    reload,
     linkedMedication,
     askToDelete,
     cancelDelete,

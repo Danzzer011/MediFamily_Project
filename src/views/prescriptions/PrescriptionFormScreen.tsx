@@ -47,6 +47,7 @@ export default function PrescriptionFormScreen({
     <LedgerScreen>
       <Stack.Screen options={{ title }} />
       <PageTitle text={title} />
+      {vm.profileName ? <Text style={[styles.subtitle, { color: colors.textMuted }]}>For {vm.profileName}</Text> : null}
       {vm.formError || vm.staleRecord ? (
         <View style={styles.padded}>
           {vm.formError ? <ErrorBanner message={vm.formError} /> : null}
@@ -105,7 +106,9 @@ export default function PrescriptionFormScreen({
                 tag="Optional"
                 value={medicine.instructions}
                 onChangeText={(text) => vm.changeMedicine(medicine.key, 'instructions', text)}
+                error={vm.instructionErrors[medicine.key]}
                 placeholder="e.g. Every 8 hours for 7 days"
+                multiline
               />
               {vm.medicationOptions.length > 0 ? (
                 <View style={styles.block}>
@@ -134,13 +137,24 @@ export default function PrescriptionFormScreen({
       <SectionLabel label="Attachment (optional)" />
       <View style={styles.form}>
         <Text style={[styles.hint, { color: colors.textMuted }]}>
-          A photo or PDF of the prescription. It is also kept in the profile’s medical documents.
+          A photo or PDF of the prescription. It is stored once in the profile’s Medical documents and linked here. Removing it
+          here only unlinks it; the document stays in Medical documents.
         </Text>
         {vm.attachmentError ? <ErrorBanner message={vm.attachmentError} /> : null}
+        {vm.savedAttachmentMissing ? (
+          <Text style={[styles.hint, { color: colors.danger }]}>
+            The previously attached document was deleted or cannot be opened. Attach another file or save without one.
+          </Text>
+        ) : null}
         {vm.attachmentPreview ? (
           <>
+            {vm.attachedDocument ? (
+              <Text style={[styles.hint, { color: colors.text }]}>Linked document: {vm.attachedDocument.title}</Text>
+            ) : (
+              <Text style={[styles.hint, { color: colors.text }]}>New file — it will be added to Medical documents when you save.</Text>
+            )}
             <AttachmentPreview file={vm.attachmentPreview} />
-            <Button title="Remove attachment" variant="secondary" disabled={vm.pickingFile} onPress={vm.removeAttachment} />
+            <Button title="Remove attachment" variant="secondary" disabled={vm.pickingFile || vm.saving} onPress={vm.removeAttachment} />
           </>
         ) : null}
         <View style={styles.pickers}>
@@ -161,6 +175,26 @@ export default function PrescriptionFormScreen({
             <Button title="Choose PDF" variant="secondary" disabled={vm.pickingFile} onPress={() => vm.pickAttachment('pdf')} />
           </View>
         </View>
+        {vm.documentOptions.length > 0 ? (
+          <Button
+            title={vm.choosingExisting ? 'Hide medical documents' : 'Link an existing medical document'}
+            variant="secondary"
+            disabled={vm.pickingFile || vm.saving}
+            onPress={vm.toggleChoosingExisting}
+          />
+        ) : null}
+        {vm.choosingExisting ? (
+          <View accessibilityRole="radiogroup" style={styles.chips}>
+            {vm.documentOptions.map((document) => (
+              <ChoiceChip
+                key={document.id}
+                label={document.title}
+                selected={vm.attachedDocument?.id === document.id}
+                onPress={() => vm.chooseExistingDocument(document)}
+              />
+            ))}
+          </View>
+        ) : null}
       </View>
 
       <Dock>
@@ -176,6 +210,7 @@ export default function PrescriptionFormScreen({
 
 const styles = StyleSheet.create({
   padded: { paddingHorizontal: 16, paddingTop: 12, gap: 12 },
+  subtitle: { fontSize: 15, paddingHorizontal: 16, marginTop: -6, marginBottom: 12 },
   form: { paddingHorizontal: 16, gap: 14 },
   sectionHint: { fontSize: 13, lineHeight: 18, paddingHorizontal: 16, paddingBottom: 8 },
   hint: { fontSize: 13, lineHeight: 18 },

@@ -1,40 +1,40 @@
 import { useEffect, useState } from 'react';
 
-import { toAppError } from '../../models/errors';
 import type { Prescription } from '../../models/Prescription';
 import { prescriptionRepository } from '../../repositories/prescriptionRepository';
 import { profileRepository } from '../../repositories/profileRepository';
-import { useReloadOnFocus } from '../shared/useReloadOnFocus';
+import { failedState, loadedState, type ProfileListState } from '../shared/profileListState';
+import { ACTIVE_REFRESH_INTERVAL_MS, useReloadOnFocus } from '../shared/useReloadOnFocus';
 
-// ViewModel for a profile's prescription list (FR04), newest visit first.
+// ViewModel for a profile's prescription list (FR04), newest visit first. Refreshes on focus,
+// on return to the foreground and every 30 seconds while the page is open.
 export function usePrescriptionsViewModel(profileId: string) {
-  const { reloadKey, reload } = useReloadOnFocus();
-
-  const [profileName, setProfileName] = useState('');
-  const [prescriptions, setPrescriptions] = useState<Prescription[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [loadError, setLoadError] = useState('');
+  const { reloadKey, reload } = useReloadOnFocus({ onForeground: true, pollMs: ACTIVE_REFRESH_INTERVAL_MS });
+  const [state, setState] = useState<ProfileListState<Prescription> | null>(null);
 
   useEffect(() => {
     if (reloadKey === 0) return;
     let active = true;
     Promise.all([profileRepository.getProfile(profileId), prescriptionRepository.listPrescriptions(profileId)])
       .then(([profile, loaded]) => {
-        if (!active) return;
-        setLoadError('');
-        setProfileName(profile.name);
-        setPrescriptions(loaded);
+        if (active) setState(loadedState(profileId, profile.name, loaded));
       })
       .catch((error) => {
-        if (!active) return;
-        setPrescriptions([]);
-        setLoadError(toAppError(error).message);
-      })
-      .finally(() => active && setLoading(false));
+        if (active) setState((previous) => failedState(previous, profileId, error));
+      });
     return () => {
       active = false;
     };
   }, [profileId, reloadKey]);
 
-  return { profileName, prescriptions, loading, loadError, reload };
+  // only data loaded for the profile on screen is ever shown
+  const current = state?.profileId === profileId ? state : null;
+  return {
+    profileName: current?.profileName ?? '',
+    prescriptions: current?.items ?? [],
+    loading: current === null,
+    loadError: current?.loadError ?? '',
+    refreshError: current?.refreshError ?? '',
+    reload,
+  };
 }

@@ -3,6 +3,7 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import Button from '../../components/Button';
 import DemoDataNotice from '../../components/DemoDataNotice';
+import ErrorBanner from '../../components/ErrorBanner';
 import ErrorView from '../../components/ErrorView';
 import DateColumn from '../../components/ledger/DateColumn';
 import Dock from '../../components/ledger/Dock';
@@ -32,6 +33,13 @@ export default function PrescriptionListScreen({ profileId }: { profileId: strin
     <LedgerScreen>
       <Stack.Screen options={{ title: `${vm.profileName} · Prescriptions` }} />
       <PageTitle text="Prescriptions" />
+      <Text style={[styles.subtitle, { color: colors.textMuted }]}>For {vm.profileName}</Text>
+      {vm.refreshError ? (
+        <View style={styles.padded}>
+          <ErrorBanner message={vm.refreshError} />
+          <Button title="Try again" variant="secondary" onPress={vm.reload} />
+        </View>
+      ) : null}
 
       {vm.prescriptions.length === 0 ? (
         <View style={styles.empty}>
@@ -96,6 +104,8 @@ function PrescriptionRow({ prescription, onPress }: { prescription: Prescription
 }
 
 const styles = StyleSheet.create({
+  subtitle: { fontSize: 15, paddingHorizontal: 16, marginTop: -6, marginBottom: 12 },
+  padded: { paddingHorizontal: 16, paddingBottom: 12, gap: 10 },
   row: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 14, paddingHorizontal: 16 },
   rowBody: { flex: 1, gap: 2 },
   doctor: { fontSize: 16, fontWeight: '700' },

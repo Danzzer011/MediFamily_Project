@@ -93,19 +93,25 @@ export function validateReminderTime(time: string): string | null {
   return null;
 }
 
-// FR03: the treatment start date is required.
+// Treatment dates outside this range are almost certainly typing mistakes (e.g. 0202-10-25).
+const EARLIEST_TREATMENT_DATE = '1900-01-01';
+const LATEST_TREATMENT_DATE = '2100-12-31';
+
+// FR03: the treatment start date is required and must be a real calendar date.
 export function validateTreatmentStart(date: string): string | null {
   const trimmed = date.trim();
   if (!trimmed) return 'Enter the start date.';
-  if (!isValidIsoDate(trimmed)) return 'Use the format YYYY-MM-DD, e.g. 2026-10-25.';
+  if (!isValidIsoDate(trimmed)) return 'Use a real date in the format YYYY-MM-DD, e.g. 2026-10-25.';
+  if (trimmed < EARLIEST_TREATMENT_DATE || trimmed > LATEST_TREATMENT_DATE) return 'Enter a date between 1900 and 2100.';
   return null;
 }
 
-// FR03: the end date is optional, but cannot be before the start date.
+// FR03: the end date is optional (blank = no end date), but cannot be before the start date.
 export function validateTreatmentEnd(start: string, end: string): string | null {
   const trimmed = end.trim();
   if (!trimmed) return null;
-  if (!isValidIsoDate(trimmed)) return 'Use the format YYYY-MM-DD, or leave blank for no end date.';
+  if (!isValidIsoDate(trimmed)) return 'Use a real date in the format YYYY-MM-DD, or leave blank for no end date.';
+  if (trimmed < EARLIEST_TREATMENT_DATE || trimmed > LATEST_TREATMENT_DATE) return 'Enter a date between 1900 and 2100.';
   if (isValidIsoDate(start.trim()) && trimmed < start.trim()) return 'The end date cannot be before the start date.';
   return null;
 }
@@ -153,7 +159,29 @@ export function validateSpeciality(speciality: string): string | null {
 export function validateVisitDate(date: string): string | null {
   const trimmed = date.trim();
   if (!trimmed) return 'Enter the visit date.';
-  if (!isValidIsoDate(trimmed)) return 'Use the format YYYY-MM-DD, e.g. 2026-10-25.';
+  if (!isValidIsoDate(trimmed)) return 'Use a real date in the format YYYY-MM-DD, e.g. 2026-10-25.';
   if (trimmed > todayIsoDate()) return 'The visit date cannot be in the future.';
+  if (trimmed < '1900-01-01') return 'Enter a date from 1900 onwards.';
   return null;
+}
+
+export const MAX_PRESCRIBED_MEDICINE_NAME_LENGTH = 100;
+export const MAX_PRESCRIBED_INSTRUCTIONS_LENGTH = 300;
+export const MAX_PRESCRIBED_MEDICINES = 30;
+
+// FR04: one medicine as written on the prescription. The name is required; the written
+// instructions are optional and kept exactly as typed (they are never turned into a schedule).
+export function validatePrescribedMedicine(name: string, instructions: string): { name: string | null; instructions: string | null } {
+  const trimmedName = name.trim();
+  return {
+    name: !trimmedName
+      ? 'Enter the medicine name.'
+      : trimmedName.length > MAX_PRESCRIBED_MEDICINE_NAME_LENGTH
+        ? `Use at most ${MAX_PRESCRIBED_MEDICINE_NAME_LENGTH} characters.`
+        : null,
+    instructions:
+      instructions.trim().length > MAX_PRESCRIBED_INSTRUCTIONS_LENGTH
+        ? `Use at most ${MAX_PRESCRIBED_INSTRUCTIONS_LENGTH} characters.`
+        : null,
+  };
 }

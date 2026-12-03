@@ -1,5 +1,6 @@
 import type { IsoDate, RecordMeta } from './common';
 import { todayIsoDate } from './dates';
+import { refillStatus } from './stock';
 
 /** A daily clock time, formatted HH:mm (24-hour), in the profile's time zone. */
 export type DailyTime = string;
@@ -41,38 +42,7 @@ export function treatmentStatus(medication: Pick<Medication, 'treatmentStart' | 
   return 'active';
 }
 
-const MS_PER_DAY = 24 * 60 * 60 * 1000;
-
-function toLocalIsoDate(date: Date): IsoDate {
-  const month = String(date.getMonth() + 1).padStart(2, '0');
-  const day = String(date.getDate()).padStart(2, '0');
-  return `${date.getFullYear()}-${month}-${day}`;
-}
-
-/**
- * The reminder instants for the next `days` days, starting after `now`, that fall
- * inside the treatment period (FR03). Times are read in this device's time zone.
- * Phones limit how many notifications can wait at once, so reminders are scheduled
- * a few days ahead and topped up each time the medication list loads.
- */
-export function upcomingReminderInstants(
-  medication: Pick<Medication, 'reminderTimes' | 'treatmentStart' | 'treatmentEnd'>,
-  now: Date,
-  days: number,
-): Date[] {
-  const instants: Date[] = [];
-  for (let offset = 0; offset < days; offset += 1) {
-    const day = new Date(now.getTime() + offset * MS_PER_DAY);
-    const isoDay = toLocalIsoDate(day);
-    if (treatmentStatus(medication, isoDay) !== 'active') continue;
-    for (const time of medication.reminderTimes) {
-      const [hours, minutes] = time.split(':').map(Number);
-      const instant = new Date(day.getFullYear(), day.getMonth(), day.getDate(), hours, minutes);
-      if (instant > now) instants.push(instant);
-    }
-  }
-  return instants.sort((a, b) => a.getTime() - b.getTime());
-}
+// Reminder instants are planned in reminderPlan.ts, in the profile's time zone.
 
 /** Stock details (FR06), entered and updated by hand. `null` means stock is not tracked. */
 export type MedicationStock = {
@@ -97,7 +67,7 @@ export function stockOf(medication: Medication): MedicationStock | null {
 
 // FR06: the in-app refill alert shows while the quantity is at or below the threshold,
 // and clears as soon as it rises above it. Untracked stock never shows an alert.
-export function needsRefill(medication: Medication): boolean {
-  const stock = stockOf(medication);
-  return stock !== null && stock.remainingQuantity <= stock.refillThreshold;
+// The rule itself lives in stock.ts (refillStatus) so it is tested in one place.
+export function needsRefill(medication: Pick<Medication, 'remainingQuantity' | 'stockUnit' | 'refillThreshold'>): boolean {
+  return refillStatus(medication) === 'refill_needed';
 }

@@ -1,18 +1,16 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 
 import { toAppError } from '../../models/errors';
 import { stockOf, type Medication, type MedicationStock } from '../../models/Medication';
-import { validateStockAmount, validateStockUnit } from '../../models/validation';
+import { formatAmount, parseStockAmount, stepQuantity, validateStockForm } from '../../models/stock';
 import { medicationRepository } from '../../repositories/medicationRepository';
 
-// "12.50" -> "12.5", 3 -> "3": how an amount is shown in the form.
-function amountText(amount: number): string {
-  return String(Number(amount.toFixed(2)));
-}
+/** What the page should do after Save. */
+export type StockSaveOutcome = 'saved' | 'nothing_to_save' | 'confirm_stop_tracking' | 'not_saved';
 
-// ViewModel for updating one medication's stock by hand (FR06):
-// remaining quantity, unit and refill threshold, or stop tracking it.
-export function useStockFormViewModel(medicationId: string) {
+// ViewModel for updating one medication's stock by hand (FR06): remaining quantity, unit and
+// refill threshold, or stop tracking it. Stock never changes because a reminder fired.
+export function useStockFormViewModel(profileId: string, medicationId: string) {
   const [medication, setMedication] = useState<Medication | null>(null);
   const [quantity, setQuantity] = useState('');
   const [unit, setUnit] = useState('tablets');
@@ -29,29 +27,37 @@ export function useStockFormViewModel(medicationId: string) {
   const [saving, setSaving] = useState(false);
   const [reloadCount, setReloadCount] = useState(0);
   const [confirmingStop, setConfirmingStop] = useState(false);
+  const busy = useRef(false); // blocks a second tap before React has re-rendered
 
-  // fill the form with the saved stock
+  // fill the form with the saved stock; blank fields mean "not recorded", never zero
   useEffect(() => {
     let active = true;
     medicationRepository
       .getMedication(medicationId)
       .then((loaded) => {
         if (!active) return;
+        if (loaded.profileId !== profileId) {
+          setLoadError('This medication is not part of this profile.');
+          return;
+        }
         const stock = stockOf(loaded);
         setLoadError('');
         setMedication(loaded);
-        setQuantity(stock ? amountText(stock.remainingQuantity) : '');
+        setQuantity(stock ? formatAmount(stock.remainingQuantity) : '');
         setUnit(stock ? stock.stockUnit : 'tablets');
-        setThreshold(stock ? amountText(stock.refillThreshold) : '');
+        setThreshold(stock ? formatAmount(stock.refillThreshold) : '');
         setStaleRecord(false);
         setFormError('');
+        setQuantityError('');
+        setUnitError('');
+        setThresholdError('');
       })
       .catch((error) => active && setLoadError(toAppError(error).message))
       .finally(() => active && setLoading(false));
     return () => {
       active = false;
     };
-  }, [medicationId, reloadCount]);
+  }, [profileId, medicationId, reloadCount]);
 
   function changeQuantity(text: string) {
     setQuantity(text);
@@ -62,6 +68,8 @@ export function useStockFormViewModel(medicationId: string) {
   function changeUnit(text: string) {
     setUnit(text);
     setUnitError('');
+    setQuantityError('');
+    setThresholdError('');
     setFormError('');
   }
 
@@ -71,10 +79,9 @@ export function useStockFormViewModel(medicationId: string) {
     setFormError('');
   }
 
-  // the +1 / -1 buttons: quick manual corrections, never below zero
+  // the −1 / +1 buttons: quick manual corrections that never go below zero
   function adjustQuantity(change: number) {
-    const current = validateStockAmount(quantity, 'quantity') ? 0 : Number(quantity);
-    changeQuantity(amountText(Math.max(0, current + change)));
+    changeQuantity(stepQuantity(quantity, change, unit));
   }
 
   // throws away unsaved changes and loads the latest saved version
@@ -84,39 +91,49 @@ export function useStockFormViewModel(medicationId: string) {
   }
 
   async function saveStock(stock: MedicationStock | null): Promise<boolean> {
-    if (!medication) return false;
+    if (!medication || busy.current) return false;
+    busy.current = true;
     setSaving(true);
     try {
       const saved = await medicationRepository.updateStock(medication.id, medication.version, stock);
       setMedication(saved);
-      setSaving(false);
       return true;
     } catch (error) {
       const appError = toAppError(error);
-      setFormError(appError.message);
+      setFormError(
+        appError.code === 'stale_record'
+          ? 'This medication was changed after you opened it (on another screen or by someone sharing this profile), so the stock was not saved. ' +
+              'Your numbers are still in the form. Load the latest version to continue.'
+          : appError.message,
+      );
       setStaleRecord(appError.code === 'stale_record');
-      setSaving(false);
       return false;
+    } finally {
+      busy.current = false;
+      setSaving(false);
     }
   }
 
-  // returns true when saved
-  async function save(): Promise<boolean> {
-    if (saving) return false;
-    const quantityProblem = validateStockAmount(quantity, 'remaining quantity') ?? '';
-    const unitProblem = validateStockUnit(unit) ?? '';
-    const thresholdProblem = validateStockAmount(threshold, 'refill threshold') ?? '';
-    setQuantityError(quantityProblem);
-    setUnitError(unitProblem);
-    setThresholdError(thresholdProblem);
+  async function save(): Promise<StockSaveOutcome> {
+    if (busy.current || !medication) return 'not_saved';
+    const result = validateStockForm({ quantity, unit, threshold });
     setFormError('');
-    if (quantityProblem || unitProblem || thresholdProblem) return false;
-
-    return saveStock({
-      remainingQuantity: Number(quantity.trim()),
-      stockUnit: unit.trim(),
-      refillThreshold: Number(threshold.trim()),
-    });
+    if (!result.ok) {
+      setQuantityError(result.errors.quantity);
+      setUnitError(result.errors.unit);
+      setThresholdError(result.errors.threshold);
+      return 'not_saved';
+    }
+    setQuantityError('');
+    setUnitError('');
+    setThresholdError('');
+    if (result.stock === null) {
+      // every field is blank: that is "not recorded", which is only a change if stock was recorded before
+      if (stockOf(medication) === null) return 'nothing_to_save';
+      setConfirmingStop(true);
+      return 'confirm_stop_tracking';
+    }
+    return (await saveStock(result.stock)) ? 'saved' : 'not_saved';
   }
 
   function askToStopTracking() {
@@ -128,17 +145,16 @@ export function useStockFormViewModel(medicationId: string) {
     setConfirmingStop(false);
   }
 
-  // clears all three stock fields: "not tracked", which is not the same as zero stock
+  // clears all three stock fields: "not recorded", which is not the same as zero stock
   async function confirmStopTracking(): Promise<boolean> {
-    if (saving) return false;
     const stopped = await saveStock(null);
-    setConfirmingStop(false);
+    if (stopped) setConfirmingStop(false);
     return stopped;
   }
 
-  const quantityNumber = validateStockAmount(quantity, 'quantity') ? null : Number(quantity);
-  const thresholdNumber = validateStockAmount(threshold, 'threshold') ? null : Number(threshold);
-  // live preview of the alert while typing; the list page uses the saved values
+  // live preview of the alert while typing; the lists always use the saved values
+  const quantityNumber = parseStockAmount(quantity, 'quantity', unit).value;
+  const thresholdNumber = parseStockAmount(threshold, 'threshold', unit).value;
   const wouldNeedRefill = quantityNumber !== null && thresholdNumber !== null && quantityNumber <= thresholdNumber;
 
   return {
@@ -157,6 +173,8 @@ export function useStockFormViewModel(medicationId: string) {
     saving,
     confirmingStop,
     wouldNeedRefill,
+    /** The − button does nothing on a blank quantity or at 0, so it is shown disabled. */
+    canDecrease: quantityNumber !== null && quantityNumber > 0,
     changeQuantity,
     changeUnit,
     changeThreshold,
