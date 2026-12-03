@@ -113,15 +113,20 @@ everywhere else. Direct `DELETE` on `profile_members` is revoked and its policy 
   first) → lock the row → compare version → update.
 - Works for `medical_documents`, `appointments`, `health_measurements`, `medications`, `prescriptions`, `symptoms`:
   sharing, revoking and deletion then apply to every module at once.
-- **Storage**: private bucket **`medical-documents`**, object path **`{profile_id}/{upload_id}/{file_name}`**, canonical
-  file types (the app currently accepts `image/jpeg`, `image/png`, `image/heic`, `image/webp`, `application/pdf` –
-  documents owner to confirm the final list for the bucket), **10 MiB** limit. Policy on `storage.objects`:
+- **Storage** (confirmed 3 Dec): private bucket **`medical-documents`**, object path **`{profile_id}/{upload_id}/{file_name}`**.
+  Policy on `storage.objects`:
   `bucket_id = 'medical-documents' and public.has_profile_access(((storage.foldername(name))[1])::uuid)`.
   The bucket itself is not created by these migrations (documents module).
-- **RLS enabled vs forced**: RLS is enabled, not forced, on `family_profiles`, `profile_members`, `profile_invitations`.
-  The security definer functions are owned by `postgres` (superuser = false, **bypassrls = true**), so `force row level
-  security` would not change what `anon`/`authenticated` can do and would not affect the functions. Left unchanged;
-  can be added for the contract without side effects if the team wants it.
+- **File types** (confirmed 3 Dec), exactly: `image/jpeg`, `image/png`, `image/heic`, `image/webp`, `application/pdf`.
+  - The client validation normalises `image/jpg` to `image/jpeg` before checking and saving.
+  - `image/heif` is **not** supported.
+  - Maximum file size **10 MiB = 10,485,760 bytes** (bucket limit and client check).
+- **Revoking someone who already left** returns `stale_record` (confirmed 3 Dec).
+- **RLS enabled, not forced – documented deviation** (confirmed 3 Dec): RLS is enabled without `FORCE` on
+  `family_profiles`, `profile_members`, `profile_invitations`. The security definer functions are owned by `postgres`
+  (superuser = false, **bypassrls = true**), so `FORCE ROW LEVEL SECURITY` would not change what `anon`/`authenticated`
+  can do and would not affect the functions. Kept without FORCE for the current implementation; new module tables follow
+  the same rule unless the team changes it.
 
 ## 8. App side
 
