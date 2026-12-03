@@ -3,6 +3,7 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import Button from '../../components/Button';
 import DemoDataNotice from '../../components/DemoDataNotice';
+import { DATA_SOURCE } from '../../config/dataSource';
 import ErrorBanner from '../../components/ErrorBanner';
 import ErrorView from '../../components/ErrorView';
 import Dock from '../../components/ledger/Dock';
@@ -103,7 +104,7 @@ export default function ProfilesScreen() {
         </View>
       </Dock>
       <View style={styles.demoNotice}>
-        <DemoDataNotice />
+        <DemoDataNotice dataSource={DATA_SOURCE} />
       </View>
     </LedgerScreen>
   );

@@ -1,10 +1,15 @@
 import { StyleSheet, Text } from 'react-native';
 
+import type { DataSource } from '../config/dataSource';
 import { useThemeColors } from '../theme';
 
 // A small grey note on pages that still use Phase 1 demo data instead of the cloud.
-export default function DemoDataNotice() {
+// `dataSource` is where this page's data comes from. Pages already moved to Supabase pass
+// DATA_SOURCE, so the note only shows in demo mode; pages not moved yet leave it out and
+// keep the note, because their data is still demo data even in Supabase mode.
+export default function DemoDataNotice({ dataSource = 'demo' }: { dataSource?: DataSource }) {
   const colors = useThemeColors();
+  if (dataSource !== 'demo') return null;
 
   return (
     <Text style={[styles.notice, { backgroundColor: colors.notice, color: colors.onNotice }]}>

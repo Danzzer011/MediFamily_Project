@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react';
 import { useSelectedProfile } from '../../context/SelectedProfileContext';
 import { useSession } from '../../context/SessionContext';
 import { toAppError } from '../../models/errors';
+import { isProfileAccessLost, profileErrorMessage } from '../../models/profileAccess';
 import { validateDateOfBirth, validateProfileName } from '../../models/validation';
 import { profileRepository } from '../../repositories/profileRepository';
 
@@ -39,7 +40,7 @@ export function useProfileFormViewModel(profileId?: string) {
         setStaleRecord(false);
         setFormError('');
       })
-      .catch((error) => active && setLoadError(toAppError(error).message))
+      .catch((error) => active && setLoadError(profileErrorMessage(error)))
       .finally(() => active && setLoading(false));
     return () => {
       active = false;
@@ -93,10 +94,15 @@ export function useProfileFormViewModel(profileId?: string) {
       setSaving(false);
       return saved.id;
     } catch (error) {
+      setSaving(false);
+      // editing a profile whose access was removed (or that was deleted): show the access message
+      if (isEditing && isProfileAccessLost(error)) {
+        setLoadError(profileErrorMessage(error));
+        return null;
+      }
       const appError = toAppError(error);
       setFormError(appError.message);
       setStaleRecord(appError.code === 'stale_record');
-      setSaving(false);
       return null;
     }
   }

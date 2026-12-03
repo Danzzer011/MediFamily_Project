@@ -4,7 +4,9 @@ import type {
   ProfileBasicInput,
   ProfileSummary,
 } from '../models/FamilyProfile';
+import { DATA_SOURCE, isProfileDeletionPermanent } from '../config/dataSource';
 import { demoProfileRepository } from './demo/demoProfileRepository';
+import { supabaseProfileRepository } from './supabase/supabaseProfileRepository';
 
 /**
  * Family profiles (FR01) and their health information (FR02).
@@ -31,5 +33,8 @@ export type ProfileRepository = {
   deleteProfile(profileId: string, expectedVersion: number): Promise<void>;
 };
 
-// Phase 1: demonstration data. Replace with the Supabase adapter in Phase 2.
-export const profileRepository: ProfileRepository = demoProfileRepository;
+// Demo data by default; Supabase when EXPO_PUBLIC_DATA_SOURCE=supabase (see src/config/dataSource.ts).
+export const profileRepository: ProfileRepository = DATA_SOURCE === 'supabase' ? supabaseProfileRepository : demoProfileRepository;
+
+// False while Supabase deletion is only step 1; screens must not call it permanent.
+export const profileDeletionIsPermanent = isProfileDeletionPermanent(DATA_SOURCE);
