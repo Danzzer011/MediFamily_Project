@@ -1,8 +1,17 @@
+import { DATA_SOURCE, type DataSource } from '../config/dataSource';
 import type { MedicalDocument, PickedFile } from '../models/MedicalDocument';
 import { demoDocumentRepository } from './demo/demoDocumentRepository';
+import { supabaseDocumentRepository } from './supabase/supabaseDocumentRepository';
 
 /** The details a user can edit later (FR07). The file itself never changes. */
 export type DocumentDetails = Pick<MedicalDocument, 'title' | 'category' | 'relevantDate'>;
+
+/** The bytes of a stored document, with the type and the name to show. */
+export type DocumentFile = {
+  bytes: ArrayBuffer;
+  mimeType: string;
+  fileName: string;
+};
 
 /** Medical documents of one profile (FR07). The caller must have access to the profile. */
 export type DocumentRepository = {
@@ -14,10 +23,15 @@ export type DocumentRepository = {
    * profile, so nothing about other profiles is revealed.
    */
   get(profileId: string, documentId: string): Promise<MedicalDocument | null>;
+  /**
+   * Checks the file (type and real size, at most 10 MiB), stores it, then saves its details.
+   * Throws `AppError('validation')` for a file that cannot be saved.
+   */
   create(profileId: string, details: DocumentDetails, file: PickedFile): Promise<MedicalDocument>;
   /**
    * Details only: the file is never replaced. Takes the version that was loaded and throws
-   * `AppError('stale_record')` if the document was changed or deleted since.
+   * `AppError('stale_record')` if the document was changed since, or `AppError('not_found')`
+   * if it no longer exists or is no longer accessible.
    */
   updateDetails(profileId: string, id: string, expectedVersion: number, details: DocumentDetails): Promise<MedicalDocument>;
   /**
@@ -27,9 +41,19 @@ export type DocumentRepository = {
    * linked medication schedules stay (FR04, FR07).
    * Takes the version that was loaded; throws `AppError('stale_record')` if it is outdated,
    * and then changes nothing.
+   * Supabase mode: permanent deletion is not available yet; it throws and changes nothing.
    */
   remove(profileId: string, id: string, expectedVersion: number): Promise<void>;
+  /**
+   * The file's bytes, for viewing. In Supabase mode they come only through the
+   * download-document Edge Function, which checks access on every request; never through a
+   * direct storage download, a signed URL or a public URL.
+   */
+  downloadFile(profileId: string, documentId: string): Promise<DocumentFile>;
 };
 
-// Phase 1: demonstration data. Replace with the Supabase adapter in Phase 2.
-export const documentRepository: DocumentRepository = demoDocumentRepository;
+export function selectDocumentRepository(source: DataSource): DocumentRepository {
+  return source === 'supabase' ? supabaseDocumentRepository : demoDocumentRepository;
+}
+
+export const documentRepository: DocumentRepository = selectDocumentRepository(DATA_SOURCE);

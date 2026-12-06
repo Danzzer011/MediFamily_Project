@@ -281,3 +281,27 @@ describe('demoDocumentRepository delete and prescription links', () => {
     expect(await repository.get(PROFILE, created.id)).toEqual(created);
   });
 });
+
+describe('demoDocumentRepository downloadFile', () => {
+  it('says that a sample document has no stored file', async () => {
+    await expect(repository.downloadFile(PROFILE, 'demo-document-1')).rejects.toMatchObject({ code: 'not_found' });
+  });
+
+  it('does not return a document of a profile without access', async () => {
+    await expect(repository.downloadFile(OTHER_PROFILE, 'demo-document-1')).rejects.toBeDefined();
+  });
+
+  it('returns the bytes of a file added in the demo', async () => {
+    const bytes = new Uint8Array([1, 2, 3, 4]);
+    const originalFetch = globalThis.fetch;
+    globalThis.fetch = (async () => ({ arrayBuffer: async () => bytes.buffer })) as unknown as typeof fetch;
+    try {
+      const created = await repository.create(PROFILE, details, file);
+      const result = await repository.downloadFile(PROFILE, created.id);
+      expect(new Uint8Array(result.bytes)).toEqual(bytes);
+      expect(result).toMatchObject({ mimeType: 'image/jpeg', fileName: 'scan.jpg' });
+    } finally {
+      globalThis.fetch = originalFetch;
+    }
+  });
+});

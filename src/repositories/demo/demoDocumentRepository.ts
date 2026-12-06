@@ -100,6 +100,19 @@ export const demoDocumentRepository: DocumentRepository = {
     return { ...existing };
   },
 
+  async downloadFile(profileId, documentId) {
+    await demoRequest('read');
+    checkAccess(profileId);
+    const found = documents.find((d) => d.id === documentId && d.profileId === profileId);
+    if (!found) throw new AppError('not_found');
+    // the made-up sample documents have no stored file; a file added in the demo keeps its address
+    if (!/^(file|content|blob|data):/.test(found.storagePath)) {
+      throw new AppError('not_found', 'This sample document has no stored file.');
+    }
+    const response = await fetch(found.storagePath);
+    return { bytes: await response.arrayBuffer(), mimeType: found.mimeType, fileName: found.originalFileName };
+  },
+
   async remove(profileId, id, expectedVersion) {
     await demoRequest('write');
     checkAccess(profileId);

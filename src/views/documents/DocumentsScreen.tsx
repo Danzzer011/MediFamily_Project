@@ -7,6 +7,7 @@ import Button from '../../components/Button';
 import ChoiceChip from '../../components/ChoiceChip';
 import ConfirmDialog from '../../components/ConfirmDialog';
 import DemoDataNotice from '../../components/DemoDataNotice';
+import { DATA_SOURCE } from '../../config/dataSource';
 import ErrorBanner from '../../components/ErrorBanner';
 import ErrorView from '../../components/ErrorView';
 import DateColumn from '../../components/ledger/DateColumn';
@@ -164,7 +165,11 @@ export default function DocumentsScreen({ profileId, documentId }: { profileId: 
             <View style={[styles.preview, { borderColor: colors.border, backgroundColor: colors.notice }]}>
               <Icon name={fileTypeOf(d)} size={44} color={colors.textMuted} />
               <Text style={[styles.previewText, { color: colors.textMuted }]}>
-                {isPdf(d) ? 'PDF document. No preview for this sample.' : 'Photo preview'}
+                {DATA_SOURCE === 'supabase'
+                  ? `${isPdf(d) ? 'PDF document' : 'Photo'} stored securely. Viewing comes in a later update.`
+                  : isPdf(d)
+                    ? 'PDF document. No preview for this sample.'
+                    : 'Photo preview'}
               </Text>
             </View>
           )}
@@ -192,7 +197,7 @@ export default function DocumentsScreen({ profileId, documentId }: { profileId: 
           </View>
         </View>
         <View style={styles.demoNotice}>
-          <DemoDataNotice />
+          <DemoDataNotice dataSource={DATA_SOURCE} />
         </View>
         {deleteDialog}
       </LedgerScreen>
@@ -225,7 +230,7 @@ export default function DocumentsScreen({ profileId, documentId }: { profileId: 
         </View>
       )}
       <View style={styles.demoNotice}>
-        <DemoDataNotice />
+        <DemoDataNotice dataSource={DATA_SOURCE} />
       </View>
     </LedgerScreen>
   );

@@ -53,6 +53,7 @@ export function useDocumentsViewModel(profileId: string, documentId?: string) {
   const [errors, setErrors] = useState<FormErrors>(NO_ERRORS);
   const [formError, setFormError] = useState('');
   const [saving, setSaving] = useState(false);
+  const saveInFlight = useRef(false);
   // true after a save or delete was refused because someone else changed or deleted the document
   const [staleRecord, setStaleRecord] = useState(false);
 
@@ -191,7 +192,8 @@ export function useDocumentsViewModel(profileId: string, documentId?: string) {
   }
 
   async function save() {
-    if (saving) return;
+    // the ref blocks a second tap before React has re-rendered with saving = true
+    if (saving || saveInFlight.current) return;
     const next: FormErrors = {
       title: title.trim() ? tooLongMessage(title, MAX_DOCUMENT_TITLE_LENGTH) : 'Enter a title.',
       category: category ? '' : 'Choose a category.',
@@ -202,6 +204,7 @@ export function useDocumentsViewModel(profileId: string, documentId?: string) {
     if (next.title || next.category || next.date || next.file || !category) return;
 
     const details = { title: title.trim(), category, relevantDate: date.trim() };
+    saveInFlight.current = true;
     setSaving(true);
     setFormError('');
     try {
@@ -220,14 +223,16 @@ export function useDocumentsViewModel(profileId: string, documentId?: string) {
         // the repository refused the file: say so at the file field and let the user pick another one
         setErrors((current) => ({ ...current, file: problem.message }));
         setFile(null);
-      } else if (problem.code === 'stale_record') {
+      } else if (problem.code === 'stale_record' || (mode === 'edit' && problem.code === 'not_found')) {
         // the form keeps the user's edits until they choose to reload
         setFormError('This document was changed or deleted by someone else, so your changes were not saved. Your edits are still in the form.');
         setStaleRecord(true);
       } else {
+        // e.g. offline, or the file was uploaded but its details could not be saved: the form keeps everything
         setFormError(problem.message);
       }
     }
+    saveInFlight.current = false;
     setSaving(false);
   }
 
@@ -253,12 +258,13 @@ export function useDocumentsViewModel(profileId: string, documentId?: string) {
       reload();
     } catch (error) {
       const problem = toAppError(error);
+      const outdated = problem.code === 'stale_record' || problem.code === 'not_found';
       setDeleteError(
-        problem.code === 'stale_record'
+        outdated
           ? 'This document was changed or deleted by someone else, so it was not deleted. Close this message and reload to see the latest version.'
           : problem.message,
       );
-      setStaleRecord(problem.code === 'stale_record');
+      setStaleRecord(outdated);
     }
     setDeleting(false);
   }
