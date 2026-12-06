@@ -46,7 +46,7 @@ const MIME_TYPE_ALIASES: Readonly<Record<string, SupportedFileType>> = {
 };
 
 // "IMAGE/JPEG " -> "image/jpeg", "image/jpg" -> "image/jpeg". MIME types are not case-sensitive.
-function normaliseMimeType(mimeType: string): string {
+export function normaliseMimeType(mimeType: string): string {
   const lower = mimeType.trim().toLowerCase();
   return MIME_TYPE_ALIASES[lower] ?? lower;
 }

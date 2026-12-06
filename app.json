@@ -41,7 +41,8 @@
           "cameraPermission": "MediFamily uses the camera to photograph prescriptions and medical documents."
         }
       ],
-      "expo-secure-store"
+      "expo-secure-store",
+      "expo-sharing"
     ],
     "experiments": {
       "typedRoutes": true,

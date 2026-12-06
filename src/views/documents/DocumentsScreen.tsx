@@ -2,7 +2,6 @@ import { router, Stack } from 'expo-router';
 import type { ReactNode } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
-import AttachmentPreview from '../../components/AttachmentPreview';
 import Button from '../../components/Button';
 import ChoiceChip from '../../components/ChoiceChip';
 import ConfirmDialog from '../../components/ConfirmDialog';
@@ -30,6 +29,7 @@ import { labelFor } from '../../models/text';
 import { useThemeColors } from '../../theme';
 import { monoFont } from '../../theme/medifamily-theme';
 import { useDocumentsViewModel } from '../../viewmodels/documents/useDocumentsViewModel';
+import DocumentViewer from './DocumentViewer';
 
 // Medical Documents page (FR07): the selected profile's documents, with add, open, edit details and delete.
 export default function DocumentsScreen({ profileId, documentId }: { profileId: string; documentId?: string }) {
@@ -159,17 +159,15 @@ export default function DocumentsScreen({ profileId, documentId }: { profileId: 
         />
         <PageTitle text={d.title} />
         <View style={styles.previewWrap}>
-          {hasRealFile(d) ? (
-            <AttachmentPreview file={{ uri: d.storagePath, fileName: d.originalFileName, mimeType: d.mimeType }} />
+          {DATA_SOURCE === 'supabase' || hasRealFile(d) ? (
+            // key: a different document gets a fresh viewer, so nothing of the previous one shows
+            <DocumentViewer key={d.id} document={d} />
           ) : (
+            // the demo's made-up sample documents have no file: say so instead of pretending to open one
             <View style={[styles.preview, { borderColor: colors.border, backgroundColor: colors.notice }]}>
               <Icon name={fileTypeOf(d)} size={44} color={colors.textMuted} />
               <Text style={[styles.previewText, { color: colors.textMuted }]}>
-                {DATA_SOURCE === 'supabase'
-                  ? `${isPdf(d) ? 'PDF document' : 'Photo'} stored securely. Viewing comes in a later update.`
-                  : isPdf(d)
-                    ? 'PDF document. No preview for this sample.'
-                    : 'Photo preview'}
+                {isPdf(d) ? 'PDF document. No preview for this sample.' : 'Sample photo. No preview for this sample.'}
               </Text>
             </View>
           )}
@@ -262,7 +260,7 @@ function fileTypeOf(file: { mimeType: string }): 'image' | 'pdf' {
   return isPdf(file) ? 'pdf' : 'image';
 }
 
-// Files picked on this device have a real address. The demo documents do not, so they show no preview.
+// Demo mode: files added in this session have a real address; the made-up samples do not.
 function hasRealFile(doc: MedicalDocument): boolean {
   return /^(file|content|blob|data|https?):/.test(doc.storagePath);
 }
