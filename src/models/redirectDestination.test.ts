@@ -28,6 +28,47 @@ describe('toSafeDestination', () => {
     expect(toSafeDestination(`/profiles/${PROFILE}#x`)).toBe(`/profiles/${PROFILE}`);
   });
 
+  describe('documentId on the medical documents page', () => {
+    const DOC = '3f2b8c1e-9a4d-4e6b-8f0a-1c2d3e4f5a6b';
+    const documents = `/profiles/${PROFILE}/documents`;
+
+    it('keeps a valid documentId (lower-cased), dropping everything else', () => {
+      expect(toSafeDestination(`${documents}?documentId=${DOC}`)).toBe(`${documents}?documentId=${DOC}`);
+      expect(toSafeDestination(`${documents}?documentId=${DOC.toUpperCase()}`)).toBe(`${documents}?documentId=${DOC}`);
+      expect(toSafeDestination(`${documents}/?documentId=${DOC}#x`)).toBe(`${documents}?documentId=${DOC}`);
+      expect(toSafeDestination(`${documents}?next=https://evil.example&documentId=${DOC}&x=1`)).toBe(`${documents}?documentId=${DOC}`);
+    });
+
+    it('drops an invalid, encoded or repeated documentId but keeps the page', () => {
+      for (const query of [
+        'documentId=not-a-uuid',
+        'documentId=',
+        `documentId=${DOC}%26next%3Dhttps%3A%2F%2Fevil.example`,
+        `documentId=${DOC}/../../login`,
+        `documentId=${DOC}&documentId=${DOC}`,
+        `documentid=${DOC}`,
+        `xdocumentId=${DOC}`,
+      ]) {
+        expect(toSafeDestination(`${documents}?${query}`)).toBe(documents);
+      }
+    });
+
+    it('never keeps documentId on any other page', () => {
+      expect(toSafeDestination(`/profiles/${PROFILE}/health?documentId=${DOC}`)).toBe(`/profiles/${PROFILE}/health`);
+      expect(toSafeDestination(`/profiles/${PROFILE}?documentId=${DOC}`)).toBe(`/profiles/${PROFILE}`);
+    });
+
+    it('still checks the profile, and the parameter survives a web link', async () => {
+      const url = `http://localhost:8081${documents}?documentId=${DOC}`;
+      const checked: string[] = [];
+      const result = await resolveDestination(toSafeDestination(urlToAppPath(url, 'myfirstapp')), async (id) => {
+        checked.push(id);
+      });
+      expect(result).toBe(`${documents}?documentId=${DOC}`);
+      expect(checked).toEqual([PROFILE]);
+    });
+  });
+
   it('rejects other websites and scheme or protocol-relative links', () => {
     for (const path of [
       'https://evil.example/profiles/new',

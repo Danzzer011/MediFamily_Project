@@ -74,6 +74,15 @@ create trigger appointments_30_bump_version before update on public.appointments
   for each row execute function public.tg_bump_version();
 ```
 
+> **Warning – never protect a foreign key column that the database clears itself.** Do not pass a column that has
+> `ON DELETE SET NULL` (for example `prescriptions.attachment_document_id`, which points at `medical_documents`) to
+> `tg_protect_columns`. When the referenced row is deleted, Postgres clears that column with an UPDATE, the trigger would
+> put the old value back, and Postgres does not re-check the foreign key after a BEFORE trigger changes a referential
+> action – the prescription would keep pointing at a deleted document. Protect such a column in the module's update RPC
+> instead (reject or ignore changes there). `tg_bump_version` is fine on that table: clearing the link raises the version.
+> Check: `select tgname, encode(tgargs, 'escape') from pg_trigger where tgrelid = 'public.prescriptions'::regclass and not tgisinternal;`
+> must not list `attachment_document_id`.
+
 ## 6. Server functions (RPCs) the app calls
 
 Migration 1: `update_profile_basic(uuid, integer, text, date)`, `update_profile_health(uuid, integer, text, text, text, text, jsonb)`,

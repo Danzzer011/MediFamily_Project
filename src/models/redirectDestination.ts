@@ -18,15 +18,37 @@ const PROTECTED_PAGES = [
 
 const MAX_LENGTH = 512;
 
+// The medical documents page opens one document from a link: ?documentId=<uuid>.
+// That is the only query parameter kept, only on that page, and only as a real uuid.
+const DOCUMENTS_PAGE = new RegExp(`^/profiles/${ID}/documents$`);
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
 // Returns the path if it is one of this app's protected pages, otherwise null.
-// The query string and #fragment are dropped; the path itself must match exactly.
+// The path itself must match exactly. The #fragment and every query parameter are dropped,
+// except a valid documentId on the documents page.
 export function toSafeDestination(path: string | null | undefined): string | null {
   if (typeof path !== 'string' || path.length === 0 || path.length > MAX_LENGTH) return null;
-  const pathOnly = path.split(/[?#]/)[0];
+  const withoutFragment = path.split('#')[0];
+  const queryStart = withoutFragment.indexOf('?');
+  const pathOnly = queryStart === -1 ? withoutFragment : withoutFragment.slice(0, queryStart);
+  const query = queryStart === -1 ? '' : withoutFragment.slice(queryStart + 1);
   // must be a path on this app: one leading '/', not '//' (another website) and no '\'
   if (!pathOnly.startsWith('/') || pathOnly.startsWith('//') || pathOnly.includes('\\')) return null;
   const trimmed = pathOnly.length > 1 && pathOnly.endsWith('/') ? pathOnly.slice(0, -1) : pathOnly;
-  return PROTECTED_PAGES.some((page) => page.test(trimmed)) ? trimmed : null;
+  if (!PROTECTED_PAGES.some((page) => page.test(trimmed))) return null;
+
+  const documentId = DOCUMENTS_PAGE.test(trimmed) ? documentIdFrom(query) : null;
+  return documentId ? `${trimmed}?documentId=${documentId}` : trimmed;
+}
+
+// The documentId from a query string, if it appears exactly once and is a uuid (otherwise null).
+function documentIdFrom(query: string): string | null {
+  const values = query
+    .split('&')
+    .filter((pair) => pair.split('=')[0] === 'documentId')
+    .map((pair) => pair.slice('documentId='.length));
+  if (values.length !== 1) return null;
+  return UUID.test(values[0]) ? values[0].toLowerCase() : null;
 }
 
 // The profile a destination belongs to, or null (for /profiles/new).

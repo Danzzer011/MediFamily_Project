@@ -56,3 +56,23 @@ Notes:
 - Phones not re-tested (same code; links use `myfirstapp://` or Expo Go `exp://…/--/`, covered by unit tests).
 - Integration: Mohab's `AppointmentReminderCoordinator` in `src/app/_layout.tsx` – keep both; this change only adds the
   `useReturnAfterLogin` import and call inside `RootNavigator`.
+
+## Round 3 (Mohab): keep `?documentId=` on the documents page; web launch-link fix
+
+Changed:
+- `src/models/redirectDestination.ts` – on `/profiles/<id>/documents` only, keeps `documentId` when it appears exactly once
+  and is a uuid (stored lower-case). Every other parameter, an invalid / encoded / repeated `documentId`, and `documentId`
+  on any other page are dropped; the page itself is still checked against the fixed list and the profile access check.
+- `src/viewmodels/auth/useReturnAfterLogin.ts` – **bug found in testing**: on web, `Linking.getInitialURL()` returns the
+  *current* address, which the router may already have changed to `/login`, so the return worked only by timing.
+  The address is now read on the first render (before any page is shown). Phones still use the real launch link.
+
+| # | Test | Expected | Result |
+|---|---|---|---|
+| 16 | Logged out, open `/profiles/<id>/documents?next=https://evil.example&documentId=<UPPER-CASE uuid>#x`, log in | `/profiles/<id>/documents?documentId=<lower-case uuid>`, back arrow to `/` | PASS (before the launch-link fix: ended on `/`) |
+| 17 | Browser console | no errors | PASS |
+| 18 | Unit tests: valid id kept (lower-cased, other params dropped); invalid/empty/encoded/`..`/repeated/wrong-case name dropped; not kept on other pages; survives a web link + access check | pass | 4/4 (2 fail on the previous code) |
+
+Totals: unit tests 81/81, `npx tsc --noEmit` and `npx expo lint` pass.
+Note: the documents page itself still shows "Your session has ended" in Supabase mode because in this branch
+`documentRepository` is the Phase 1 demo repository; that is replaced by Mohab's Supabase documents module.
