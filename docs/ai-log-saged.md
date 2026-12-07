@@ -90,3 +90,43 @@ What I changed and why, and how I verified it:
 ### Rationale (to be written by Saged)
 
 Why I used AI for this part:
+
+## Entry 3: voice diary and Google Drive backup
+
+- **Date:** 7 December 2026
+- **Tool / model:** Codex (OpenAI), GPT-6 (exact deployed variant not exposed in this session)
+- **Module / feature:** FR10 voice diary, then Google Drive backup
+- **Specification given to the AI:** `docs/codex-brief-fr10.md`, written by Claude Code at Saged's request and included in the voice diary commit.
+
+### Prompts (verbatim, in order)
+
+1. "Please read C:\Users\saged\Projects\MediFamily_codex\docs\codex-brief-fr10.md and carry out the two tasks in it (FR10 voice diary, then Google Drive backup). Work only in C:\Users\saged\Projects\MediFamily_codex on branch feature/saged-voice-drive, commit locally, and do not push. Claude Code wrote the brief at my request."
+
+The prompt pointed to `docs/codex-brief-fr10.md`; Codex read that file as the detailed instructions.
+
+### Output
+
+- Voice note model/validation, recording state controller and tests, Expo audio adapter, demo and Supabase repositories, viewmodel, screen and route.
+- One voice note button on saved symptom entries, SDK 57 audio/filesystem dependencies, microphone config, and a new private-storage migration. Existing migrations were not edited.
+- Setup and manual validation notes in `docs/fr10-voice-drive-setup.md`.
+
+### Choices the AI made that the specification did not settle
+
+- Native Android/iOS recording only; web displays an availability message.
+- Maximum audio size is 5 MiB; unfinished recordings are discarded on navigation/backgrounding.
+- One fixed private storage object per symptom, with five-minute signed playback URLs.
+
+### Checks the AI ran
+
+- First `npx jest --runInBand`: 92 tests passed (73 existing, 19 new).
+- Final task 1 checks: `npx jest --runInBand` passed 92 tests in 13 suites; `npx tsc --noEmit` and `npx expo lint` both exited 0.
+- Initial TypeScript/lint checks found test imports, nullability and React compiler lint issues; these were corrected before committing.
+
+### Not checked
+
+- Real microphone/playback, physical devices, native builds, local persistence on a phone.
+- SQL migration execution and live Supabase storage/RLS. No database or Google accounts/projects were created or changed.
+
+### Critical analysis (to be written by Saged)
+
+### Rationale (to be written by Saged)

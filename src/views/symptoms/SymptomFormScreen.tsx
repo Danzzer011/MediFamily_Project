@@ -112,6 +112,7 @@ export default function SymptomFormScreen({ profileId, symptomId }: { profileId:
       </View>
 
       <View style={[styles.dock, { borderColor: colors.border }]}>
+        {vm.existing ? <Button title="Voice diary" variant="secondary" onPress={() => router.push(`/profiles/${profileId}/symptoms/voice/${vm.existing!.id}`)} /> : null}
         <Button title={symptomId ? 'Save changes' : 'Save symptom'} loading={vm.saving} onPress={save} />
         {vm.existing ? <Button title="Delete symptom" variant="danger" disabled={vm.saving} onPress={vm.askToDelete} /> : null}
       </View>
