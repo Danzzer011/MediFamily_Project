@@ -1,7 +1,8 @@
 import { router, Stack } from 'expo-router';
-import { Pressable, StyleSheet, Switch, Text, View } from 'react-native';
+import { Modal, Pressable, StyleSheet, Switch, Text, View } from 'react-native';
 
 import Button from '../../components/Button';
+import ChoiceChip from '../../components/ChoiceChip';
 import ConfirmDialog from '../../components/ConfirmDialog';
 import DemoDataNotice from '../../components/DemoDataNotice';
 import ErrorBanner from '../../components/ErrorBanner';
@@ -23,7 +24,7 @@ import { APPOINTMENT_STATUSES, type Appointment } from '../../models/Appointment
 import { dayParts, splitTimestamp, zoneLabel } from '../../models/dateTime';
 import { formatIsoDate } from '../../models/dates';
 import { capitalize } from '../../models/text';
-import { useThemeColors } from '../../theme';
+import { maxContentWidth, useThemeColors } from '../../theme';
 import { monoFont, useStatusStyles } from '../../theme/medifamily-theme';
 import { useAppointmentsViewModel } from '../../viewmodels/appointments/useAppointmentsViewModel';
 
@@ -144,21 +145,60 @@ export default function AppointmentsScreen({ profileId }: { profileId: string })
         </View>
       ) : null}
 
-      <Pressable
-        accessibilityRole="switch"
-        accessibilityState={{ checked: vm.remindersOn }}
-        accessibilityLabel={`Appointment reminders for ${profile.name} on this phone`}
-        onPress={() => vm.setRemindersOn(!vm.remindersOn)}
-        style={[styles.reminders, { borderColor: colors.border }]}>
-        <Icon name="bell" size={20} color={colors.text} />
-        <View style={styles.remindersText}>
-          <Text style={[styles.remindersTitle, { color: colors.text }]}>Reminders on this phone</Text>
-          <Text style={[styles.hint, { color: colors.textMuted }]}>{`Only for ${profile.name}`}</Text>
+      {vm.remindersSupported ? (
+        <>
+          <Pressable
+            accessibilityRole="switch"
+            accessibilityState={{ checked: vm.remindersOn, busy: vm.changingReminders }}
+            accessibilityLabel={`Appointment reminders for ${profile.name} on this phone`}
+            disabled={vm.changingReminders}
+            onPress={() => vm.setRemindersOn(!vm.remindersOn)}
+            style={[styles.reminders, { borderColor: colors.border }]}>
+            <Icon name="bell" size={20} color={colors.text} />
+            <View style={styles.remindersText}>
+              <Text style={[styles.remindersTitle, { color: colors.text }]}>Reminders on this phone</Text>
+              <Text style={[styles.hint, { color: colors.textMuted }]}>{`Only for ${profile.name}`}</Text>
+            </View>
+            <View pointerEvents="none">
+              <Switch value={vm.remindersOn} trackColor={{ false: colors.border, true: colors.primary }} thumbColor={colors.surface} />
+            </View>
+          </Pressable>
+          {vm.remindersOn ? (
+            <View style={[styles.reminderOffsets, { borderColor: colors.border }]}>
+              <Text style={[styles.hint, { color: colors.textMuted }]}>{`Remind me (${zoneLabel(profile.timeZone)}):`}</Text>
+              <View style={styles.offsetChips}>
+                {vm.reminderOffsetOptions.map((option) => (
+                  <ChoiceChip
+                    key={option.minutes}
+                    label={option.label}
+                    selected={vm.reminderOffsets.includes(option.minutes)}
+                    onPress={() => vm.toggleReminderOffset(option.minutes)}
+                  />
+                ))}
+              </View>
+            </View>
+          ) : null}
+        </>
+      ) : (
+        <View style={[styles.reminders, { borderColor: colors.border }]}>
+          <Icon name="bell" size={20} color={colors.textMuted} />
+          <Text style={[styles.hint, styles.remindersText, { color: colors.textMuted }]}>
+            Reminders need the MediFamily app on a phone. They are not available in the browser.
+          </Text>
         </View>
-        <View pointerEvents="none">
-          <Switch value={vm.remindersOn} trackColor={{ false: colors.border, true: colors.primary }} thumbColor={colors.surface} />
+      )}
+
+      {vm.reminderError ? (
+        <View style={styles.padded}>
+          <ErrorBanner message={vm.reminderError} />
         </View>
-      </Pressable>
+      ) : null}
+
+      {vm.exportError ? (
+        <View style={styles.padded}>
+          <ErrorBanner message={vm.exportError} />
+        </View>
+      ) : null}
 
       {vm.exportMessage ? (
         <Text accessibilityRole="alert" style={[styles.notice, { backgroundColor: colors.notice, color: colors.text }]}>
@@ -173,7 +213,15 @@ export default function AppointmentsScreen({ profileId }: { profileId: string })
               <SectionLabel label="Coming up" count={vm.upcoming.length} />
               <LedgerList>
                 {vm.upcoming.map((a) => (
-                  <AppointmentRow key={a.id} appointment={a} zone={vm.zone} onOpen={() => vm.startEditing(a)} onExport={() => vm.exportToGoogleCalendar(a)} />
+                  <AppointmentRow
+                    key={a.id}
+                    appointment={a}
+                    zone={vm.zone}
+                    exporting={vm.exportingAppointmentId === a.id}
+                    exported={vm.exportedAppointmentIds.has(a.id)}
+                    onOpen={() => vm.startEditing(a)}
+                    onExport={() => vm.exportToCalendar(a)}
+                  />
                 ))}
               </LedgerList>
             </>
@@ -183,7 +231,15 @@ export default function AppointmentsScreen({ profileId }: { profileId: string })
               <SectionLabel label="Earlier" count={vm.earlier.length} />
               <LedgerList>
                 {vm.earlier.map((a) => (
-                  <AppointmentRow key={a.id} appointment={a} zone={vm.zone} onOpen={() => vm.startEditing(a)} onExport={() => vm.exportToGoogleCalendar(a)} />
+                  <AppointmentRow
+                    key={a.id}
+                    appointment={a}
+                    zone={vm.zone}
+                    exporting={vm.exportingAppointmentId === a.id}
+                    exported={vm.exportedAppointmentIds.has(a.id)}
+                    onOpen={() => vm.startEditing(a)}
+                    onExport={() => vm.exportToCalendar(a)}
+                  />
                 ))}
               </LedgerList>
             </>
@@ -203,16 +259,54 @@ export default function AppointmentsScreen({ profileId }: { profileId: string })
       <View style={styles.demoNotice}>
         <DemoDataNotice />
       </View>
+
+      <Modal visible={vm.pendingExport !== null} transparent animationType="fade" onRequestClose={vm.cancelCalendarExport}>
+        <View style={styles.dialogBackdrop}>
+          <View
+            accessibilityRole="alert"
+            accessibilityViewIsModal
+            style={[styles.dialogCard, { backgroundColor: colors.surface, borderColor: colors.border }]}>
+            <Text style={[styles.dialogTitle, { color: colors.text }]}>Export to calendar?</Text>
+            <Text style={[styles.dialogMessage, { color: colors.text }]}>
+              This appointment includes medical notes. Export without notes by default, or choose to include them in your device calendar.
+            </Text>
+            <View style={styles.dialogButtons}>
+              <Button title="Export without notes" onPress={() => vm.confirmCalendarExport(false)} />
+              <Button title="Include medical notes" variant="secondary" onPress={() => vm.confirmCalendarExport(true)} />
+              <Button title="Cancel" variant="secondary" onPress={vm.cancelCalendarExport} />
+            </View>
+          </View>
+        </View>
+      </Modal>
     </LedgerScreen>
   );
 }
 
 // One appointment: a colour bar for the status, the date, the name and time, details, status chip.
-function AppointmentRow({ appointment: a, zone, onOpen, onExport }: { appointment: Appointment; zone: string; onOpen: () => void; onExport: () => void }) {
+function AppointmentRow({
+  appointment: a,
+  zone,
+  exporting,
+  exported,
+  onOpen,
+  onExport,
+}: {
+  appointment: Appointment;
+  zone: string;
+  exporting: boolean;
+  exported: boolean;
+  onOpen: () => void;
+  onExport: () => void;
+}) {
   const colors = useThemeColors();
   const statuses = useStatusStyles();
   const s = statuses[a.status];
   const p = dayParts(a.startsAt, zone);
+  const exportLabel = exporting
+    ? 'Exporting to Calendar…'
+    : exported
+      ? 'Exported to Calendar'
+      : 'Export to Calendar';
 
   // The Export button sits next to the tappable row, not inside it (a button cannot contain a button on the web).
   return (
@@ -235,7 +329,12 @@ function AppointmentRow({ appointment: a, zone, onOpen, onExport }: { appointmen
         </Pressable>
         {a.status === 'scheduled' ? (
           <View style={styles.exportRow}>
-            <LinkAction label="Export to Google Calendar" icon="calendar-plus" accessibilityLabel={`Export the visit with ${a.doctorName} to Google Calendar`} onPress={onExport} />
+            <LinkAction
+              label={exportLabel}
+              icon="calendar-plus"
+              accessibilityLabel={`${exportLabel} for the visit with ${a.doctorName}`}
+              onPress={onExport}
+            />
           </View>
         ) : null}
       </View>
@@ -252,6 +351,9 @@ const styles = StyleSheet.create({
   reminders: { flexDirection: 'row', alignItems: 'center', gap: 12, marginHorizontal: 16, minHeight: 56, paddingVertical: 10, borderTopWidth: 1, borderBottomWidth: 1 },
   remindersText: { flex: 1 },
   remindersTitle: { fontSize: 15, fontWeight: '600' },
+  reminderOffsets: { marginHorizontal: 16, paddingVertical: 10, borderBottomWidth: 1, gap: 8 },
+  offsetChips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  padded: { paddingHorizontal: 16, paddingTop: 12 },
   hint: { fontSize: 13, lineHeight: 18 },
   notice: { marginHorizontal: 16, marginTop: 12, fontSize: 14, lineHeight: 20, borderRadius: 12, padding: 12 },
   demoNotice: { paddingHorizontal: 16, paddingTop: 20 },
@@ -278,4 +380,9 @@ const styles = StyleSheet.create({
   narrow: { flex: 1 },
   status: { gap: 6 },
   label: { fontSize: 15, fontWeight: '600' },
+  dialogBackdrop: { flex: 1, justifyContent: 'center', padding: 24, backgroundColor: 'rgba(0, 0, 0, 0.45)' },
+  dialogCard: { width: '100%', maxWidth: maxContentWidth, alignSelf: 'center', borderWidth: 1, borderRadius: 20, padding: 24, gap: 12 },
+  dialogTitle: { fontSize: 20, fontWeight: '700' },
+  dialogMessage: { fontSize: 16, lineHeight: 22 },
+  dialogButtons: { gap: 10, marginTop: 8 },
 });

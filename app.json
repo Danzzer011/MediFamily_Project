@@ -42,7 +42,13 @@
         }
       ],
       "expo-secure-store",
-      "expo-sharing"
+      "expo-sharing",
+      [
+        "expo-calendar",
+        {
+          "calendarPermission": "MediFamily uses your calendar to export scheduled appointments as a one-time copy."
+        }
+      ]
     ],
     "experiments": {
       "typedRoutes": true,

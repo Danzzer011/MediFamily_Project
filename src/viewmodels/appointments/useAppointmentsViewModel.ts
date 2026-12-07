@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 
+import { useSession } from '../../context/SessionContext';
 import type { Appointment, AppointmentStatus } from '../../models/Appointment';
 import { daysUntil, splitTimestamp, toTimestamp, validateDateTime } from '../../models/dateTime';
 import { toAppError } from '../../models/errors';
@@ -8,25 +9,55 @@ import { MAX_LOCATION_LENGTH, MAX_NOTES_LENGTH, tooLongMessage } from '../../mod
 import { toOptionalText, validateDoctorName } from '../../models/validation';
 import { appointmentRepository } from '../../repositories/appointmentRepository';
 import { profileRepository } from '../../repositories/profileRepository';
+import {
+  APPOINTMENT_REMINDER_OFFSET_OPTIONS,
+  DEFAULT_APPOINTMENT_REMINDER_OFFSETS,
+  clearProfileAppointmentReminders,
+  getAppointmentReminderSettings,
+  setAppointmentReminderOffsets,
+  setAppointmentRemindersEnabled,
+  syncProfileAppointmentReminders,
+} from '../../services/appointmentReminders';
+import {
+  exportAppointmentToCalendar,
+  getExportedAppointmentIds,
+} from '../../services/calendarExportService';
+import {
+  notificationsSupported,
+  requestAppointmentNotificationPermission,
+} from '../../services/notificationService';
 import { useReloadOnFocus } from '../shared/useReloadOnFocus';
 
 // null = showing the list, 'new' = adding, otherwise the appointment being edited.
 type Editing = null | 'new' | Appointment;
 type FormErrors = { doctor: string; date: string; time: string; location: string; notes: string };
 const NO_ERRORS: FormErrors = { doctor: '', date: '', time: '', location: '', notes: '' };
+const REMINDER_SYNC_ERROR =
+  'Appointments are saved, but this phone’s reminders could not be updated. Try again later.';
 
 // ViewModel for the Appointments page (FR05): list, add, edit and delete for the selected profile.
 export function useAppointmentsViewModel(profileId: string) {
+  const { account } = useSession();
   const { reloadKey, reload } = useReloadOnFocus();
+  const accountId = account?.id ?? '';
 
   const [profile, setProfile] = useState<FamilyProfile | null>(null);
   const [appointments, setAppointments] = useState<Appointment[]>([]);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState('');
 
-  // UI only for now: the real per-phone reminder setting comes in Phase 2.
-  const [remindersOn, setRemindersOn] = useState(false);
+  // Device-local appointment reminders (mf-apt:)
+  const [remindersOn, setRemindersOnState] = useState(false);
+  const [reminderOffsets, setReminderOffsets] = useState<number[]>([...DEFAULT_APPOINTMENT_REMINDER_OFFSETS]);
+  const [changingReminders, setChangingReminders] = useState(false);
+  const [reminderError, setReminderError] = useState('');
+
+  // One-time native calendar export
+  const [pendingExport, setPendingExport] = useState<Appointment | null>(null);
+  const [exportingAppointmentId, setExportingAppointmentId] = useState('');
+  const [exportedAppointmentIds, setExportedAppointmentIds] = useState<Set<string>>(() => new Set());
   const [exportMessage, setExportMessage] = useState('');
+  const [exportError, setExportError] = useState('');
 
   // form state
   const [editing, setEditing] = useState<Editing>(null);
@@ -51,22 +82,47 @@ export function useAppointmentsViewModel(profileId: string) {
     if (reloadKey === 0) return;
     let active = true;
     Promise.all([profileRepository.getProfile(profileId), appointmentRepository.list(profileId)])
-      .then(([loadedProfile, loadedList]) => {
+      .then(async ([loadedProfile, loadedList]) => {
         if (!active) return;
         setLoadError('');
         setProfile(loadedProfile);
         setAppointments(loadedList);
+
+        if (!accountId) return;
+        try {
+          const [settings, exported] = await Promise.all([
+            getAppointmentReminderSettings(accountId, profileId),
+            getExportedAppointmentIds(accountId),
+          ]);
+          if (active) {
+            setRemindersOnState(settings.enabled);
+            setReminderOffsets(settings.reminderOffsetsMinutes);
+            setExportedAppointmentIds(exported);
+          }
+          await syncProfileAppointmentReminders(
+            accountId,
+            { id: loadedProfile.id, name: loadedProfile.name, timeZone: loadedProfile.timeZone },
+            loadedList,
+          );
+          if (active) setReminderError('');
+        } catch {
+          if (active) setReminderError(REMINDER_SYNC_ERROR);
+        }
       })
       .catch((error) => {
         if (!active) return;
+        const appError = toAppError(error);
         setProfile(null);
-        setLoadError(toAppError(error).message);
+        setLoadError(appError.message);
+        if (accountId && (appError.code === 'not_found' || appError.code === 'not_allowed')) {
+          clearProfileAppointmentReminders(accountId, profileId).catch(() => undefined);
+        }
       })
       .finally(() => active && setLoading(false));
     return () => {
       active = false;
     };
-  }, [profileId, reloadKey]);
+  }, [profileId, reloadKey, accountId]);
 
   // times are read and shown in the profile's time zone
   const zone = profile?.timeZone ?? 'UTC';
@@ -78,6 +134,52 @@ export function useAppointmentsViewModel(profileId: string) {
   const next = upcoming.find((a) => a.status === 'scheduled') ?? null;
   const daysToNext = next ? daysUntil(next.startsAt, zone) : 0;
   const existing = editing !== null && editing !== 'new' ? editing : null; // the appointment being edited
+
+  async function setRemindersOn(turnOn: boolean) {
+    if (!accountId || !profile || changingReminders) return;
+    setChangingReminders(true);
+    setReminderError('');
+    try {
+      if (turnOn && (await requestAppointmentNotificationPermission()) !== 'granted') {
+        setReminderError(
+          'Notifications are turned off for MediFamily. Allow them in your phone’s settings, then try again.',
+        );
+        setChangingReminders(false);
+        return;
+      }
+      const context = { id: profile.id, name: profile.name, timeZone: profile.timeZone };
+      await setAppointmentRemindersEnabled(accountId, profileId, turnOn, context);
+      await syncProfileAppointmentReminders(accountId, context, appointments);
+      setRemindersOnState(turnOn);
+    } catch {
+      setReminderError(REMINDER_SYNC_ERROR);
+    }
+    setChangingReminders(false);
+  }
+
+  async function toggleReminderOffset(minutes: number) {
+    if (!accountId || !profile || changingReminders) return;
+    const isSelected = reminderOffsets.includes(minutes);
+    if (isSelected && reminderOffsets.length <= 1) {
+      setReminderError('Keep at least one reminder time selected.');
+      return;
+    }
+    const nextOffsets = isSelected
+      ? reminderOffsets.filter((value) => value !== minutes)
+      : [...reminderOffsets, minutes];
+
+    setChangingReminders(true);
+    setReminderError('');
+    try {
+      const context = { id: profile.id, name: profile.name, timeZone: profile.timeZone };
+      const normalized = await setAppointmentReminderOffsets(accountId, profileId, nextOffsets, context);
+      await syncProfileAppointmentReminders(accountId, context, appointments);
+      setReminderOffsets(normalized);
+    } catch {
+      setReminderError(REMINDER_SYNC_ERROR);
+    }
+    setChangingReminders(false);
+  }
 
   function startAdding() {
     setEditing('new');
@@ -182,6 +284,13 @@ export function useAppointmentsViewModel(profileId: string) {
     setDeleteError('');
     try {
       await appointmentRepository.remove(profileId, pendingDelete.id, pendingDelete.version);
+      if (accountId && profile) {
+        syncProfileAppointmentReminders(
+          accountId,
+          { id: profile.id, name: profile.name, timeZone: profile.timeZone },
+          appointments.filter((a) => a.id !== pendingDelete.id),
+        ).catch(() => undefined);
+      }
       setPendingDelete(null);
       setEditing(null); // the edit form belonged to the deleted appointment
       reload();
@@ -197,11 +306,54 @@ export function useAppointmentsViewModel(profileId: string) {
     setDeleting(false);
   }
 
-  // UI only: the real one-time copy to Google Calendar comes later.
-  function exportToGoogleCalendar(appointment: Appointment) {
-    setExportMessage(
-      `Export is not connected yet. Later it will make a one-time copy of the visit with ${appointment.doctorName} in Google Calendar. Changes made afterwards will not be synced.`,
-    );
+  async function performCalendarExport(appointment: Appointment, includeNotes: boolean) {
+    if (!accountId || !profile || exportingAppointmentId) return;
+    setExportingAppointmentId(appointment.id);
+    setExportError('');
+    setExportMessage('');
+    try {
+      const outcome = await exportAppointmentToCalendar(
+        accountId,
+        profile.name,
+        profile.timeZone,
+        appointment,
+        { includeNotes },
+      );
+      if (outcome.status === 'exported' || outcome.status === 'already_exported') {
+        setExportedAppointmentIds((prev) => new Set(prev).add(appointment.id));
+        setExportMessage(outcome.message);
+      } else if (outcome.status === 'cancelled') {
+        setExportMessage(outcome.message);
+      } else {
+        setExportError(outcome.message);
+      }
+    } catch {
+      setExportError('Could not export this appointment to your calendar. Please try again.');
+    }
+    setExportingAppointmentId('');
+  }
+
+  function exportToCalendar(appointment: Appointment) {
+    if (!accountId || !profile || exportingAppointmentId) return;
+    if (appointment.notes && !exportedAppointmentIds.has(appointment.id)) {
+      setExportError('');
+      setExportMessage('');
+      setPendingExport(appointment);
+      return;
+    }
+    void performCalendarExport(appointment, false);
+  }
+
+  function confirmCalendarExport(includeNotes: boolean) {
+    const target = pendingExport;
+    setPendingExport(null);
+    if (!target) return;
+    void performCalendarExport(target, includeNotes);
+  }
+
+  function cancelCalendarExport() {
+    setPendingExport(null);
+    setExportMessage('Calendar export was cancelled.');
   }
 
   return {
@@ -214,9 +366,21 @@ export function useAppointmentsViewModel(profileId: string) {
     hasAppointments: appointments.length > 0,
     loading,
     loadError,
+    remindersSupported: notificationsSupported(),
     remindersOn,
+    reminderOffsets,
+    reminderOffsetOptions: APPOINTMENT_REMINDER_OFFSET_OPTIONS,
+    changingReminders,
+    reminderError,
     setRemindersOn,
+    toggleReminderOffset,
+    exportingAppointmentId,
+    exportedAppointmentIds,
+    pendingExport,
     exportMessage,
+    exportError,
+    confirmCalendarExport,
+    cancelCalendarExport,
     editing,
     existing,
     isNew: editing === 'new',
@@ -244,9 +408,9 @@ export function useAppointmentsViewModel(profileId: string) {
     pendingDelete,
     deleting,
     deleteError,
-    askToDelete,
+        askToDelete,
     cancelDelete,
     confirmDelete,
-    exportToGoogleCalendar,
+    exportToCalendar,
   };
 }
