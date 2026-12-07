@@ -60,6 +60,7 @@ export function useDocumentsViewModel(profileId: string, documentId?: string) {
   // delete confirmation
   const [pendingDelete, setPendingDelete] = useState<MedicalDocument | null>(null);
   const [deleting, setDeleting] = useState(false);
+  const deleteInFlight = useRef(false);
   const [deleteError, setDeleteError] = useState('');
 
   useEffect(() => {
@@ -237,23 +238,28 @@ export function useDocumentsViewModel(profileId: string, documentId?: string) {
   }
 
   function askToDelete(document: MedicalDocument) {
+    if (deleteInFlight.current || document.profileId !== profileId) return;
     setDeleteError('');
     setPendingDelete(document); // keeps the version that was shown, for the delete request
   }
 
   function cancelDelete() {
+    if (deleteInFlight.current) return;
     setPendingDelete(null);
     // outside a form nothing typed would be lost, so show the latest straight away
-    if (staleRecord && mode !== 'edit') reloadLatest();
+    if (deleteError && mode !== 'edit') reloadLatest();
   }
 
   async function confirmDelete() {
-    if (!pendingDelete || deleting) return;
+    if (!pendingDelete || pendingDelete.profileId !== profileId || deleteInFlight.current) return;
+    deleteInFlight.current = true;
     setDeleting(true);
     setDeleteError('');
     try {
       await documentRepository.remove(profileId, pendingDelete.id, pendingDelete.version);
       setPendingDelete(null);
+      setDocuments((current) => current.filter((document) => document.id !== pendingDelete.id));
+      setSelected(null);
       setMode('list');
       reload();
     } catch (error) {
@@ -261,12 +267,14 @@ export function useDocumentsViewModel(profileId: string, documentId?: string) {
       const outdated = problem.code === 'stale_record' || problem.code === 'not_found';
       setDeleteError(
         outdated
-          ? 'This document was changed or deleted by someone else, so it was not deleted. Close this message and reload to see the latest version.'
+          ? 'This document changed or is no longer available. Close this message and reload the list.'
           : problem.message,
       );
       setStaleRecord(outdated);
+    } finally {
+      deleteInFlight.current = false;
+      setDeleting(false);
     }
-    setDeleting(false);
   }
 
   return {
@@ -300,7 +308,7 @@ export function useDocumentsViewModel(profileId: string, documentId?: string) {
     toggleChoosingKind,
     pickFile,
     save,
-    pendingDelete,
+    pendingDelete: pendingDelete?.profileId === profileId ? pendingDelete : null,
     deleting,
     deleteError,
     askToDelete,

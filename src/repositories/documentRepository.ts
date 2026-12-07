@@ -41,7 +41,10 @@ export type DocumentRepository = {
    * linked medication schedules stay (FR04, FR07).
    * Takes the version that was loaded; throws `AppError('stale_record')` if it is outdated,
    * and then changes nothing.
-   * Supabase mode: permanent deletion is not available yet; it throws and changes nothing.
+   * Supabase mode: only through the delete-document Edge Function, and only once it is enabled
+   * (EXPO_PUBLIC_DOCUMENT_DELETION=enabled after deployment); until then it throws and changes
+   * nothing. An interrupted deletion throws `AppError('unknown')`: the document stays hidden and
+   * calling remove again with the same version finishes it.
    */
   remove(profileId: string, id: string, expectedVersion: number): Promise<void>;
   /**

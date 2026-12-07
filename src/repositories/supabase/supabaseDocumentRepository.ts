@@ -21,6 +21,7 @@ import { toSupabaseAppError, unwrap } from './supabaseErrors';
 // they are read back only through the download-document Edge Function.
 const BUCKET = 'medical-documents';
 const DOWNLOAD_FUNCTION = 'download-document';
+const DELETE_FUNCTION = 'delete-document';
 
 // One row of the medical_documents table (deletion_pending rows are hidden by RLS).
 export type DocumentRow = {
@@ -62,6 +63,11 @@ export const SAVE_AFTER_UPLOAD_FAILED_MESSAGE =
   'Your file was uploaded, but the document could not be saved. Please try again.';
 export const DELETE_NOT_AVAILABLE_MESSAGE =
   'Deleting documents is not available yet while your data is stored online. The document was not deleted.';
+export const DELETION_INCOMPLETE_MESSAGE =
+  'Deletion did not finish. The document is already hidden; choose Delete again to finish deleting it.';
+export const DELETE_CONNECTION_LOST_MESSAGE =
+  'The connection was lost before deletion could be confirmed. Choose Delete again to retry.';
+export const DELETE_FAILED_MESSAGE = 'The document could not be deleted. Please try again.';
 export const FILE_READ_FAILED_MESSAGE = 'That file could not be read. Try another one.';
 export const DUPLICATE_UPLOAD_MESSAGE = 'This file is already being saved. Please wait.';
 
@@ -114,6 +120,24 @@ function downloadError(status: number): AppError {
   if (status === 401) return new AppError('auth', 'Your session has ended. Please log in again.');
   if (status === 404) return new AppError('not_found', 'This document no longer exists or you no longer have access to it.');
   return new AppError('unknown', 'The document could not be downloaded. Please try again.');
+}
+
+/**
+ * Supabase deletion goes live only after the delete-document Edge Function and its migration
+ * (20261206000100) are deployed and verified on the project: set
+ * EXPO_PUBLIC_DOCUMENT_DELETION=enabled then. Until that, remove() refuses and changes nothing.
+ */
+export function isDocumentDeletionEnabled(): boolean {
+  return process.env.EXPO_PUBLIC_DOCUMENT_DELETION === 'enabled';
+}
+
+function deleteError(status: number): AppError {
+  if (status === 400) return new AppError('validation', 'This document could not be identified. Reload and try again.');
+  if (status === 401) return new AppError('auth', 'Your session has ended. Please log in again.');
+  if (status === 403) return new AppError('not_allowed', 'You are not allowed to delete this document.');
+  if (status === 404) return new AppError('not_found', 'This document no longer exists or you no longer have access to it.');
+  if (status === 409) return new AppError('stale_record');
+  return new AppError('unknown', DELETE_FAILED_MESSAGE);
 }
 
 export const supabaseDocumentRepository: DocumentRepository = {
@@ -209,10 +233,47 @@ export const supabaseDocumentRepository: DocumentRepository = {
     return toMedicalDocument(row);
   },
 
-  async remove() {
-    // Permanent deletion (row, file and prescription links) is a later server-side workflow.
+  async remove(profileId, id, expectedVersion) {
     // Never report success for something that did not happen.
-    throw new AppError('not_allowed', DELETE_NOT_AVAILABLE_MESSAGE);
+    if (!isDocumentDeletionEnabled()) throw new AppError('not_allowed', DELETE_NOT_AVAILABLE_MESSAGE);
+    const userId = await requireUserId();
+    const { data, error } = await getSupabase().auth.getSession();
+    const token = data.session?.access_token;
+    if (error || !token || data.session?.user.id !== userId) {
+      throw new AppError('auth', 'Your session has ended or changed. Please log in again.');
+    }
+
+    // Only the delete-document Edge Function may delete: it checks access and the version on the
+    // server, hides the document, removes the file with server credentials, then the row (and
+    // prescription links). No storage path is sent; the server reads it from the authorised row.
+    let response: Response;
+    try {
+      response = await fetch(`${process.env.EXPO_PUBLIC_SUPABASE_URL}/functions/v1/${DELETE_FUNCTION}`, {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${token}`,
+          apikey: process.env.EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY ?? '',
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({ documentId: id, profileId, expectedVersion }),
+      });
+    } catch {
+      // the request may or may not have reached the server: do not claim either outcome
+      throw new AppError('offline', DELETE_CONNECTION_LOST_MESSAGE);
+    }
+    if (response.status === 503) {
+      const body = await response.json().catch(() => null);
+      if (body?.error === 'deletion_incomplete') throw new AppError('unknown', DELETION_INCOMPLETE_MESSAGE);
+      throw new AppError('offline', DELETE_CONNECTION_LOST_MESSAGE);
+    }
+    if (response.status !== 200) throw deleteError(response.status);
+    let body: unknown;
+    try {
+      body = await response.json();
+    } catch {
+      throw new AppError('offline', DELETE_CONNECTION_LOST_MESSAGE);
+    }
+    if ((body as { deleted?: unknown } | null)?.deleted !== true) throw new AppError('unknown', DELETE_FAILED_MESSAGE);
   },
 
   async downloadFile(profileId, documentId): Promise<DocumentFile> {

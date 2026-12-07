@@ -1,11 +1,14 @@
-import { beforeEach, describe, expect, it, jest } from '@jest/globals';
+import { afterEach, beforeEach, describe, expect, it, jest } from '@jest/globals';
 
 import { AppError } from '../../models/errors';
 import { MAX_DOCUMENT_BYTES, type PickedFile } from '../../models/MedicalDocument';
 import { demoDocumentRepository } from '../demo/demoDocumentRepository';
 import { selectDocumentRepository, type DocumentDetails } from '../documentRepository';
 import {
+  DELETE_CONNECTION_LOST_MESSAGE,
+  DELETE_FAILED_MESSAGE,
   DELETE_NOT_AVAILABLE_MESSAGE,
+  DELETION_INCOMPLETE_MESSAGE,
   type DocumentRow,
   SAVE_AFTER_UPLOAD_FAILED_MESSAGE,
   supabaseDocumentRepository as repository,
@@ -83,7 +86,7 @@ jest.mock('../../config/supabase', () => {
 jest.mock('expo-crypto', () => ({ randomUUID: () => mockState.nextUuid }));
 
 // ---- fetch: picked files and the download function ----
-type FunctionAnswer = { status: number; body?: Uint8Array; headers?: Record<string, string> } | 'network-error';
+type FunctionAnswer = { status: number; body?: Uint8Array; headers?: Record<string, string> } | 'network-error' | 'broken-body';
 const files = new Map<string, ArrayBuffer | 'unreadable'>();
 let functionAnswer: FunctionAnswer = { status: 500 };
 const fetchMock = jest.fn(async (input: unknown, init?: { method?: string; headers?: Record<string, string>; body?: string }) => {
@@ -95,6 +98,9 @@ const fetchMock = jest.fn(async (input: unknown, init?: { method?: string; heade
   }
   void init;
   if (functionAnswer === 'network-error') throw new TypeError('Network request failed');
+  if (functionAnswer === 'broken-body') {
+    return { ok: true, status: 200, headers: { get: () => null }, json: async () => Promise.reject(new TypeError('Network request failed')) };
+  }
   const answer = functionAnswer;
   const body = answer.body ?? new Uint8Array();
   const headers = new Map(Object.entries({ 'content-length': String(body.byteLength), ...(answer.headers ?? {}) }).map(([k, v]) => [k.toLowerCase(), v]));
@@ -103,6 +109,7 @@ const fetchMock = jest.fn(async (input: unknown, init?: { method?: string; heade
     status: answer.status,
     headers: { get: (name: string) => headers.get(name.toLowerCase()) ?? null },
     arrayBuffer: async () => body.buffer.slice(body.byteOffset, body.byteOffset + body.byteLength),
+    json: async () => JSON.parse(new TextDecoder().decode(body)),
   };
 });
 (globalThis as { fetch: unknown }).fetch = fetchMock;
@@ -402,13 +409,91 @@ describe('updateDetails', () => {
 });
 
 describe('remove', () => {
-  it('says deletion is not available yet and changes nothing', async () => {
+  it('says deletion is not available yet and changes nothing (until the backend is deployed and enabled)', async () => {
+    delete process.env.EXPO_PUBLIC_DOCUMENT_DELETION;
     const error = await rejection(repository.remove(PROFILE, DOC_ID, 1));
     expect(error.code).toBe('not_allowed');
     expect(error.message).toBe(DELETE_NOT_AVAILABLE_MESSAGE);
     expect(mockState.queries).toHaveLength(0);
     expect(mockState.rpc).not.toHaveBeenCalled();
     expect(mockState.storageRemove).not.toHaveBeenCalled();
+  });
+});
+
+describe('remove through delete-document (enabled after deployment)', () => {
+  const json = (value: unknown) => new TextEncoder().encode(JSON.stringify(value));
+  beforeEach(() => {
+    process.env.EXPO_PUBLIC_DOCUMENT_DELETION = 'enabled';
+  });
+  afterEach(() => {
+    delete process.env.EXPO_PUBLIC_DOCUMENT_DELETION;
+  });
+
+  it('calls only the delete-document function with id, profile and version (never a path), then reports success', async () => {
+    functionAnswer = { status: 200, body: json({ deleted: true }) };
+    await expect(repository.remove(PROFILE, DOC_ID, 4)).resolves.toBeUndefined();
+    const [url, init] = functionCalls()[0] as [string, { method: string; headers: Record<string, string>; body: string }];
+    expect(url).toMatch(/\/functions\/v1\/delete-document$/);
+    expect(init.method).toBe('POST');
+    expect(init.headers.Authorization).toBe('Bearer test-access-token');
+    expect(JSON.parse(init.body)).toEqual({ documentId: DOC_ID, profileId: PROFILE, expectedVersion: 4 });
+    expect(init.body).not.toMatch(/storage|path/i);
+    // no direct table or storage changes from the app
+    expect(mockState.queries).toHaveLength(0);
+    expect(mockState.rpc).not.toHaveBeenCalled();
+    expect(mockState.storageRemove).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    [400, 'validation'],
+    [401, 'auth'],
+    [403, 'not_allowed'],
+    [404, 'not_found'],
+    [409, 'stale_record'],
+    [500, 'unknown'],
+  ])('maps HTTP %i to %s', async (status, code) => {
+    functionAnswer = { status, body: json({ error: 'x' }) };
+    expect((await rejection(repository.remove(PROFILE, DOC_ID, 1))).code).toBe(code);
+  });
+
+  it('an interrupted deletion (503) says it did not finish and can be completed by trying again', async () => {
+    functionAnswer = { status: 503, body: json({ error: 'deletion_incomplete' }) };
+    const error = await rejection(repository.remove(PROFILE, DOC_ID, 2));
+    expect(error).toMatchObject({ code: 'unknown', message: DELETION_INCOMPLETE_MESSAGE });
+    functionAnswer = { status: 200, body: json({ deleted: true }) };
+    await expect(repository.remove(PROFILE, DOC_ID, 2)).resolves.toBeUndefined(); // same version resumes
+    expect(JSON.parse((functionCalls()[1] as [string, { body: string }])[1].body).expectedVersion).toBe(2);
+  });
+
+  it('never claims success or failure when the connection drops', async () => {
+    functionAnswer = 'network-error';
+    expect(await rejection(repository.remove(PROFILE, DOC_ID, 1))).toMatchObject({ code: 'offline', message: DELETE_CONNECTION_LOST_MESSAGE });
+    functionAnswer = 'broken-body';
+    expect(await rejection(repository.remove(PROFILE, DOC_ID, 1))).toMatchObject({ code: 'offline', message: DELETE_CONNECTION_LOST_MESSAGE });
+  });
+
+  it('treats a gateway 503 as uncertain until the function confirms the document is pending', async () => {
+    functionAnswer = { status: 503, body: json({ error: 'gateway_unavailable' }) };
+    expect(await rejection(repository.remove(PROFILE, DOC_ID, 1))).toMatchObject({
+      code: 'offline',
+      message: DELETE_CONNECTION_LOST_MESSAGE,
+    });
+  });
+
+  it('does not treat a 200 without {"deleted": true} as success', async () => {
+    functionAnswer = { status: 200, body: json({}) };
+    expect(await rejection(repository.remove(PROFILE, DOC_ID, 1))).toMatchObject({ code: 'unknown', message: DELETE_FAILED_MESSAGE });
+  });
+
+  it('asks to log in again without a session, before any request', async () => {
+    mockState.signedIn = false;
+    expect((await rejection(repository.remove(PROFILE, DOC_ID, 1))).code).toBe('auth');
+    expect(functionCalls()).toHaveLength(0);
+  });
+
+  it('demo mode keeps its own deletion, untouched by the switch', () => {
+    expect(selectDocumentRepository('demo')).toBe(demoDocumentRepository);
+    expect(demoDocumentRepository.remove).not.toBe(repository.remove);
   });
 });
 
