@@ -138,3 +138,39 @@ The prompt pointed to `docs/codex-brief-fr10.md`; Codex read that file as the de
 ### Critical analysis (to be written by Saged)
 
 ### Rationale (to be written by Saged)
+
+## Entry 4: database test and voice diary fixes
+
+- **Date:** 7 December 2026
+- **Tool / model:** Claude Code (Anthropic), Claude Sonnet 5.5
+- **Module / feature:** FR10: SQL migration testing; review of the Codex voice diary and Drive backup
+
+### Prompts (verbatim, in order)
+
+1. "cant we do something while codex finishes"
+2. "Yes, test them" (answering the AI's offer to test the migrations in a throwaway Postgres)
+3. "go"
+
+### Output
+
+- The AI's review of Codex's voice diary found: deleting a symptom left its recording behind, and
+  "Delete voice note" asked no confirmation. Both fixed (`deleteSymptom.ts` + test, `ConfirmDialog`).
+- `supabase/tests/symptoms-local-stubs.sql` and `symptoms-access-test.sql`.
+
+### Checks the AI ran
+
+- All four migrations applied in order to an empty Postgres 17 (Docker) with minimal stand-ins for Supabase.
+- 24 of 24 access-rule checks passed (owner, family member, stranger, signed-out, versions, constraints).
+
+### Not checked
+
+- A real Supabase project (its Storage service and auth are only imitated), a phone, Google sign-in and upload.
+- Deleting a whole family profile still leaves its recordings in storage.
+
+### Critical analysis (to be written by Saged)
+
+What I changed and why, and how I verified it:
+
+### Rationale (to be written by Saged)
+
+Why I used AI for this part:

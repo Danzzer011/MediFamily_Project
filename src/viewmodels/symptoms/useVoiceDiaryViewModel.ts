@@ -53,8 +53,8 @@ export function useVoiceDiaryViewModel(profileId: string, symptomId: string) {
   }
   async function remove() {
     setBusy(true); setError(''); player.pause();
-    try { await repository.remove(profileId, symptomId); setNote(null); }
-    catch (e) { setError(toAppError(e).message); }
+    try { await repository.remove(profileId, symptomId); setNote(null); return true; }
+    catch (e) { setError(toAppError(e).message); return false; }
     finally { setBusy(false); }
   }
   return { note, loading, busy, error: error || controller.error, phase: controller.phase,

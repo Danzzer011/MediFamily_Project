@@ -1,5 +1,7 @@
+import { useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import Button from '../../components/Button';
+import ConfirmDialog from '../../components/ConfirmDialog';
 import ErrorBanner from '../../components/ErrorBanner';
 import LedgerScreen from '../../components/ledger/LedgerScreen';
 import PageTitle from '../../components/ledger/PageTitle';
@@ -9,6 +11,7 @@ import { useVoiceDiaryViewModel } from '../../viewmodels/symptoms/useVoiceDiaryV
 export default function VoiceDiaryScreen({ profileId, symptomId }: { profileId: string; symptomId: string }) {
   const vm = useVoiceDiaryViewModel(profileId, symptomId);
   const colors = useThemeColors();
+  const [confirming, setConfirming] = useState(false);
   const disabled = vm.loading || vm.busy || vm.phase !== 'ready';
   return <LedgerScreen>
     <PageTitle text="Voice diary" />
@@ -20,9 +23,19 @@ export default function VoiceDiaryScreen({ profileId, symptomId }: { profileId: 
         <Button title={vm.note ? 'Re-record voice note' : 'Record voice note'} disabled={disabled} onPress={vm.start} />}
       {vm.note ? <>
         <Button title={vm.playing ? 'Pause' : 'Play voice note'} variant="secondary" disabled={disabled} onPress={vm.play} />
-        <Button title="Delete voice note" variant="danger" disabled={disabled} onPress={vm.remove} />
+        <Button title="Delete voice note" variant="danger" disabled={disabled} onPress={() => setConfirming(true)} />
       </> : null}
     </View>
+    <ConfirmDialog
+      visible={confirming}
+      title="Delete voice note?"
+      message="The recording is deleted for good. The symptom entry stays."
+      confirmTitle="Delete"
+      destructive
+      loading={vm.busy}
+      onConfirm={async () => { await vm.remove(); setConfirming(false); }}
+      onCancel={() => setConfirming(false)}
+    />
   </LedgerScreen>;
 }
 const styles = StyleSheet.create({ content: { paddingHorizontal: 16, gap: 16 } });

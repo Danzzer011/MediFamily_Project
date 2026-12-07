@@ -7,6 +7,8 @@ import type { Symptom } from '../../models/Symptom';
 import { validateSymptomForm, type SymptomFormErrors, type SymptomFormValues } from '../../models/symptomValidation';
 import { profileRepository } from '../../repositories/profileRepository';
 import { symptomRepository } from '../../repositories/symptomRepository';
+import { voiceDiaryRepository } from '../../repositories/voiceDiaryRepository';
+import { deleteSymptom } from './deleteSymptom';
 
 const EMPTY: SymptomFormValues = { name: '', severity: null, date: '', time: '', duration: '', notes: '', bodyArea: null };
 
@@ -97,7 +99,7 @@ export function useSymptomFormViewModel(profileId: string, symptomId?: string) {
     setDeleting(true);
     setDeleteError('');
     try {
-      await symptomRepository.remove(profileId, existing.id, existing.version);
+      await deleteSymptom(symptomRepository, voiceDiaryRepository, profileId, existing);
       setConfirmingDelete(false);
       return true;
     } catch (error) {
