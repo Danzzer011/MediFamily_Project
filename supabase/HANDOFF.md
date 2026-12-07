@@ -144,7 +144,10 @@ everywhere else. Direct `DELETE` on `profile_members` is revoked and its policy 
   `stale_record` / `not_allowed` / `not_found` / `validation:<text>` from our functions; network → `offline`;
   expired or missing login (`PGRST301`, `PGRST303`, "JWT expired", `session_expired`, `refresh_token_not_found`, …) →
   `auth` "Your session has ended. Please log in again."; `42501` → `not_allowed`; foreign key `23503` → `not_found`;
-  `23514`/`23505`/`23502` → `validation`; invalid input `22P02`/`22007`/`22008`/`22003`/`22001`/`22023` → `validation`.
+  `23514`/`23505`/`23502` → `validation`; invalid input `22P02`/`22007`/`22008`/`22003`/`22001`/`22023` → `validation`;
+  `57014` (statement cancelled, e.g. statement timeout while waiting for a lock) → `unknown` with
+  "The server took too long and stopped this request. Nothing was changed. Please try again." – decided by the code
+  only, never treated as offline or a login problem, and never retried automatically (the user decides).
 - `supabaseSharingRepository` – `revokeMember` / `leaveProfile` call the new RPCs.
 - `src/config/dataSource.ts` – `DATA_SOURCE` demo/supabase switch; both modes work. The demo-data notice shows only in
   demo mode on my screens; other modules keep it until they move to Supabase (`dataSource={DATA_SOURCE}`).
