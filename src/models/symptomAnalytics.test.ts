@@ -1,12 +1,12 @@
 import { describe, expect, it } from '@jest/globals';
 
 import type { Symptom } from './Symptom';
-import { averageSeverity, dailySeverity, filterSymptoms, symptomFrequencies } from './symptomAnalytics';
+import { areaCounts, averageSeverity, dailySeverity, filterSymptoms, symptomFrequencies } from './symptomAnalytics';
 
 const NOW = new Date('2026-12-07T12:00:00.000Z');
 
 function symptom(id: string, name: string, severity: number, startedAt: string): Symptom {
-  return { id, profileId: 'p1', version: 1, createdAt: startedAt, updatedAt: startedAt, name, severity, startedAt, durationMinutes: 30, notes: null };
+  return { id, profileId: 'p1', version: 1, createdAt: startedAt, updatedAt: startedAt, name, severity, startedAt, durationMinutes: 30, notes: null, bodyArea: null };
 }
 
 const list = [
@@ -42,6 +42,12 @@ describe('symptom analytics (FR10)', () => {
   it('counts the same name together whatever its capitals and spaces', () => {
     expect(symptomFrequencies(list)[0]).toEqual({ name: 'Headache', count: 2, averageSeverity: 5.5 });
     expect(symptomFrequencies(list)).toHaveLength(3);
+  });
+
+  it('counts entries per body area and ignores entries without one', () => {
+    const counts = areaCounts([{ ...list[0], bodyArea: 'head' }, { ...list[1], bodyArea: 'head' }, list[2]]);
+    expect(counts.head).toBe(2);
+    expect(counts.chest).toBe(0);
   });
 
   it('averages each day for the chart, oldest first, keeping the latest days', () => {

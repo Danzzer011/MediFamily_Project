@@ -14,6 +14,9 @@ export default function AppLayout() {
       <Stack.Screen name="profiles/[profileId]/symptoms/new" options={{ title: 'Add symptom' }} />
       <Stack.Screen name="profiles/[profileId]/symptoms/[symptomId]" options={{ title: 'Edit symptom' }} />
       <Stack.Screen name="profiles/[profileId]/symptoms/analytics" options={{ title: 'Symptom analytics' }} />
+      <Stack.Screen name="profiles/[profileId]/symptoms/body" options={{ title: 'Body map' }} />
+      <Stack.Screen name="profiles/[profileId]/symptoms/area/[area]" options={{ title: 'Body area' }} />
+      <Stack.Screen name="profiles/[profileId]/symptoms/report" options={{ title: 'Doctor report' }} />
       <Stack.Screen name="profiles/[profileId]/medications/index" options={{ title: 'Medications' }} />
       <Stack.Screen name="profiles/[profileId]/medications/new" options={{ title: 'Add medication' }} />
       <Stack.Screen name="profiles/[profileId]/medications/[medicationId]/index" options={{ title: 'Edit medication' }} />

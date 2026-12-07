@@ -50,3 +50,43 @@ What I changed and why, and how I verified it:
 ### Rationale (to be written by Saged)
 
 Why I used AI for this part:
+
+## Entry 2: body map and doctor report
+
+- **Date:** 7 December 2026
+- **Tool / model:** Claude Code (Anthropic), Claude Sonnet 5.5
+- **Module / feature:** FR10 additions: optional body area per entry, body map, area history, doctor report PDF
+
+### Prompts (verbatim, in order)
+
+1. "I want to add features and screens think with me"
+2. "I want big features" (the AI proposed: body map, doctor visit report, voice diary, Google Drive backup)
+3. "Lets do all ill get codex to help"
+4. "U can tell codex what u need directly control my pc and work rogether"
+
+### Output
+
+All the code in the commit that adds this entry:
+
+- Body area added to the model, form, validation, repositories, demo data and the (not yet applied) migration
+- `BodyFigure.tsx`, `BodyMapScreen.tsx`, `BodyAreaScreen.tsx`, `DoctorReportScreen.tsx` and their routes
+- `symptomReport.ts` (+ test), `useDoctorReportViewModel.ts`
+- `expo-print` and `expo-sharing` added with `npx expo install`
+
+### Checks the AI ran
+
+- `npx jest`: 73 tests passed. `npx tsc --noEmit` and `npx expo lint`: no errors.
+- Browser (demo data): body map counts, tapping the head opens its entries, report totals.
+- Browser console shows "Unknown event handler property" warnings from `react-native-svg` on the web only.
+
+### Not checked
+
+- Creating and sharing the PDF (needs a phone), the body map on a phone, the SQL migration, Supabase mode.
+
+### Critical analysis (to be written by Saged)
+
+What I changed and why, and how I verified it:
+
+### Rationale (to be written by Saged)
+
+Why I used AI for this part:

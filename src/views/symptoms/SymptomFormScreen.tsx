@@ -11,7 +11,7 @@ import LedgerField from '../../components/ledger/LedgerField';
 import LedgerScreen from '../../components/ledger/LedgerScreen';
 import PageTitle from '../../components/ledger/PageTitle';
 import LoadingView from '../../components/LoadingView';
-import { MAX_SEVERITY, MAX_SYMPTOM_NAME_LENGTH, MAX_SYMPTOM_NOTES_LENGTH } from '../../models/Symptom';
+import { BODY_AREA_LABELS, BODY_AREAS, MAX_SEVERITY, MAX_SYMPTOM_NAME_LENGTH, MAX_SYMPTOM_NOTES_LENGTH } from '../../models/Symptom';
 import { useThemeColors } from '../../theme';
 import { useSymptomFormViewModel } from '../../viewmodels/symptoms/useSymptomFormViewModel';
 
@@ -68,6 +68,16 @@ export default function SymptomFormScreen({ profileId, symptomId }: { profileId:
             ))}
           </View>
           {errors.severity ? <Text style={[styles.error, { color: colors.danger }]}>{errors.severity}</Text> : null}
+        </View>
+
+        <View style={styles.block}>
+          <Text style={[styles.label, { color: colors.text }]}>Where on the body (optional)</Text>
+          <View accessibilityRole="radiogroup" style={styles.chips}>
+            <ChoiceChip label="Nowhere in particular" selected={values.bodyArea === null} onPress={() => vm.change('bodyArea', null)} />
+            {BODY_AREAS.map((area) => (
+              <ChoiceChip key={area} label={BODY_AREA_LABELS[area]} selected={values.bodyArea === area} onPress={() => vm.change('bodyArea', area)} />
+            ))}
+          </View>
         </View>
 
         <DateField label="Date" tag="Required" value={values.date} onChangeText={(text) => vm.change('date', text)} error={errors.date} />

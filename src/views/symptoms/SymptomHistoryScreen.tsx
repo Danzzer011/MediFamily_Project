@@ -84,6 +84,8 @@ export default function SymptomHistoryScreen({ profileId }: { profileId: string 
           <View style={[styles.dock, { borderColor: colors.border }]}>
             <Button title="Add symptom" onPress={add} />
             <Button title="View analytics" variant="secondary" onPress={() => router.push(`${base}/analytics`)} />
+            <Button title="Body map" variant="secondary" onPress={() => router.push(`${base}/body`)} />
+            <Button title="Doctor report" variant="secondary" onPress={() => router.push(`${base}/report`)} />
           </View>
         </>
       )}

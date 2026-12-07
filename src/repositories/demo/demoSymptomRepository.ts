@@ -7,18 +7,20 @@ import { demoRequest, findAccessibleProfile, newDemoId, nowIso, removeWhere, req
 const DAY = 24 * 60 * 60 * 1000;
 
 // Made-up entries for the demo profile, dated relative to today so the date filters have something to show.
-function demo(n: number, daysAgo: number, name: string, severity: number, durationMinutes: number, notes: string | null = null): Symptom {
+function demo(n: number, daysAgo: number, name: string, severity: number, durationMinutes: number, bodyArea: Symptom['bodyArea'] = null, notes: string | null = null): Symptom {
   const startedAt = new Date(Date.now() - daysAgo * DAY - 60 * 60 * 1000).toISOString();
-  return { id: `demo-symptom-${n}`, version: 1, createdAt: startedAt, updatedAt: startedAt, profileId: 'demo-profile-father', name, severity, startedAt, durationMinutes, notes };
+  return { id: `demo-symptom-${n}`, version: 1, createdAt: startedAt, updatedAt: startedAt, profileId: 'demo-profile-father', name, severity, startedAt, durationMinutes, notes, bodyArea };
 }
 
 const symptoms: Symptom[] = [
-  demo(1, 0, 'Headache', 6, 90, 'Started after lunch.'),
+  demo(1, 0, 'Headache', 6, 90, 'head', 'Started after lunch.'),
   demo(2, 1, 'Dizziness', 4, 20),
-  demo(3, 3, 'Headache', 3, 45),
+  demo(3, 3, 'Headache', 3, 45, 'head'),
   demo(4, 5, 'Fatigue', 5, 240),
-  demo(5, 12, 'Headache', 7, 120),
-  demo(6, 40, 'Cough', 2, 30),
+  demo(5, 12, 'Headache', 7, 120, 'head'),
+  demo(6, 40, 'Cough', 2, 30, 'chest'),
+  demo(7, 2, 'Back pain', 5, 180, 'lower-back'),
+  demo(8, 9, 'Knee pain', 4, 60, 'right-leg'),
 ];
 
 // Checks the caller may use the profile, like row-level security would.

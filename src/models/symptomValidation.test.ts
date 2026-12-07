@@ -3,7 +3,7 @@ import { describe, expect, it } from '@jest/globals';
 import { validateDuration, validateSeverity, validateSymptomForm, type SymptomFormValues } from './symptomValidation';
 
 const NOW = new Date('2026-12-07T12:00:00.000Z');
-const VALID: SymptomFormValues = { name: ' Headache ', severity: 6, date: '2026-12-06', time: '09:30', duration: '45', notes: '  ' };
+const VALID: SymptomFormValues = { name: ' Headache ', severity: 6, date: '2026-12-06', time: '09:30', duration: '45', notes: '  ', bodyArea: 'head' };
 
 describe('validateSeverity (FR10)', () => {
   it('accepts whole numbers from 1 to 10', () => {
@@ -36,11 +36,12 @@ describe('validateSymptomForm (FR10)', () => {
       startedAt: '2026-12-06T09:30:00.000Z',
       durationMinutes: 45,
       notes: null,
+      bodyArea: 'head',
     });
   });
 
   it('reports every wrong field at once', () => {
-    const result = validateSymptomForm({ name: '', severity: null, date: '2026-02-30', time: '25:00', duration: '', notes: '' }, 'UTC', NOW);
+    const result = validateSymptomForm({ name: '', severity: null, date: '2026-02-30', time: '25:00', duration: '', notes: '', bodyArea: null }, 'UTC', NOW);
     expect(Object.keys(result.errors ?? {}).sort()).toEqual(['date', 'duration', 'name', 'severity', 'time']);
   });
 

@@ -1,6 +1,6 @@
 import { getSupabase } from '../../config/supabase';
 import { AppError } from '../../models/errors';
-import type { Symptom, SymptomInput } from '../../models/Symptom';
+import { isBodyArea, type Symptom, type SymptomInput } from '../../models/Symptom';
 import type { SymptomRepository } from '../symptomRepository';
 import { unwrap } from './supabaseErrors';
 
@@ -16,9 +16,10 @@ type SymptomRow = {
   started_at: string;
   duration_minutes: number;
   notes: string | null;
+  body_area: string | null;
 };
 
-const COLUMNS = 'id, profile_id, version, created_at, updated_at, name, severity, started_at, duration_minutes, notes';
+const COLUMNS = 'id, profile_id, version, created_at, updated_at, name, severity, started_at, duration_minutes, notes, body_area';
 
 // snake_case database row -> the app's Symptom model
 function toSymptom(row: SymptomRow): Symptom {
@@ -34,6 +35,7 @@ function toSymptom(row: SymptomRow): Symptom {
     startedAt: new Date(row.started_at).toISOString(),
     durationMinutes: row.duration_minutes,
     notes: row.notes,
+    bodyArea: isBodyArea(row.body_area) ? row.body_area : null,
   };
 }
 
@@ -66,6 +68,7 @@ export const supabaseSymptomRepository: SymptomRepository = {
           started_at: input.startedAt,
           duration_minutes: input.durationMinutes,
           notes: input.notes,
+          body_area: input.bodyArea,
         })
         .select(COLUMNS)
         .single(),
@@ -84,6 +87,7 @@ export const supabaseSymptomRepository: SymptomRepository = {
         p_started_at: input.startedAt,
         p_duration_minutes: input.durationMinutes,
         p_notes: input.notes,
+        p_body_area: input.bodyArea,
       }),
     ) as SymptomRow;
     return toSymptom(row);

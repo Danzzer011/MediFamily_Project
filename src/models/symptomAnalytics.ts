@@ -1,5 +1,5 @@
 import { daysUntil, splitTimestamp } from './dateTime';
-import type { Symptom } from './Symptom';
+import { BODY_AREAS, type BodyArea, type Symptom } from './Symptom';
 
 export const DATE_RANGES = [
   { value: '7', label: '7 days', days: 7 },
@@ -75,4 +75,11 @@ export function dailySeverity(symptoms: Symptom[], timeZone: string, limit = 7):
     .sort(([a], [b]) => a.localeCompare(b))
     .slice(-limit)
     .map(([date, values]) => ({ date, value: average(values) }));
+}
+
+// How many entries each body area has. Areas with none are 0, so the body map can draw them all.
+export function areaCounts(symptoms: Symptom[]): Record<BodyArea, number> {
+  const counts = Object.fromEntries(BODY_AREAS.map((area) => [area, 0])) as Record<BodyArea, number>;
+  for (const s of symptoms) if (s.bodyArea) counts[s.bodyArea] += 1;
+  return counts;
 }

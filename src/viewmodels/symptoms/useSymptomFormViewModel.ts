@@ -8,7 +8,7 @@ import { validateSymptomForm, type SymptomFormErrors, type SymptomFormValues } f
 import { profileRepository } from '../../repositories/profileRepository';
 import { symptomRepository } from '../../repositories/symptomRepository';
 
-const EMPTY: SymptomFormValues = { name: '', severity: null, date: '', time: '', duration: '', notes: '' };
+const EMPTY: SymptomFormValues = { name: '', severity: null, date: '', time: '', duration: '', notes: '', bodyArea: null };
 
 // ViewModel for the add / edit symptom page (FR10). Without a symptomId it adds a new entry.
 export function useSymptomFormViewModel(profileId: string, symptomId?: string) {
@@ -48,6 +48,7 @@ export function useSymptomFormViewModel(profileId: string, symptomId?: string) {
                 time: when.time,
                 duration: String(symptom.durationMinutes),
                 notes: symptom.notes ?? '',
+                bodyArea: symptom.bodyArea,
               }
             : { ...EMPTY, date: when.date, time: when.time },
         );

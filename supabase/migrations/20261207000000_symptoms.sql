@@ -9,6 +9,8 @@ create table public.symptoms (
   started_at timestamptz not null,
   duration_minutes integer not null check (duration_minutes between 0 and 44640),
   notes text check (char_length(notes) <= 500),
+  body_area text check (body_area in ('head', 'neck', 'chest', 'abdomen', 'upper-back', 'lower-back',
+                                      'left-arm', 'right-arm', 'left-leg', 'right-leg')),
   version integer not null default 1 check (version >= 1),
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now()
@@ -47,7 +49,8 @@ create function public.update_symptom(
   p_severity integer,
   p_started_at timestamptz,
   p_duration_minutes integer,
-  p_notes text
+  p_notes text,
+  p_body_area text
 )
 returns public.symptoms
 language plpgsql security definer set search_path = ''
@@ -68,7 +71,7 @@ begin
 
   update public.symptoms
   set name = btrim(p_name), severity = p_severity, started_at = p_started_at,
-      duration_minutes = p_duration_minutes, notes = nullif(btrim(p_notes), '')
+      duration_minutes = p_duration_minutes, notes = nullif(btrim(p_notes), ''), body_area = p_body_area
   where id = p_symptom_id
   returning * into v_symptom;
   return v_symptom;
@@ -93,7 +96,7 @@ begin
 end;
 $$;
 
-revoke all on function public.update_symptom(uuid, uuid, integer, text, integer, timestamptz, integer, text) from public, anon;
+revoke all on function public.update_symptom(uuid, uuid, integer, text, integer, timestamptz, integer, text, text) from public, anon;
 revoke all on function public.delete_symptom(uuid, uuid, integer) from public, anon;
-grant execute on function public.update_symptom(uuid, uuid, integer, text, integer, timestamptz, integer, text) to authenticated;
+grant execute on function public.update_symptom(uuid, uuid, integer, text, integer, timestamptz, integer, text, text) to authenticated;
 grant execute on function public.delete_symptom(uuid, uuid, integer) to authenticated;

@@ -5,6 +5,7 @@ import {
   MAX_SYMPTOM_NAME_LENGTH,
   MAX_SYMPTOM_NOTES_LENGTH,
   MIN_SEVERITY,
+  type BodyArea,
   type SymptomInput,
 } from './Symptom';
 
@@ -16,6 +17,7 @@ export type SymptomFormValues = {
   time: string;
   duration: string; // minutes
   notes: string;
+  bodyArea: BodyArea | null; // optional
 };
 
 export type SymptomFormErrors = Partial<Record<keyof SymptomFormValues, string>>;
@@ -79,6 +81,7 @@ export function validateSymptomForm(
       startedAt,
       durationMinutes: Number(values.duration.trim()),
       notes: notes || null,
+      bodyArea: values.bodyArea,
     },
     errors: null,
   };
