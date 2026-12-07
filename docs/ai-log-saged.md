@@ -174,3 +174,30 @@ What I changed and why, and how I verified it:
 ### Rationale (to be written by Saged)
 
 Why I used AI for this part:
+
+## Entry 5: full retest
+
+- **Date:** 7 December 2026
+- **Tool / model:** Claude Code (Anthropic), Claude Sonnet 5.5
+
+### Prompts (verbatim)
+
+1. "test again to  make sure'"
+
+### Output
+
+- `expo-doctor` showed `expo-asset` missing (needed by `expo-audio`); added with `npx expo install expo-asset`.
+
+### Checks the AI ran
+
+- 118 tests, `tsc` and lint passed; Android bundle exported; database test 24 of 24.
+- Browser (demo data): add with validation, search, severity filter, analytics, body map, area, report, voice and Drive screens, delete.
+- `expo-doctor`: 20 of 21; eight packages are a patch version behind (project-wide).
+
+### Critical analysis (to be written by Saged)
+
+What I changed and why, and how I verified it:
+
+### Rationale (to be written by Saged)
+
+Why I used AI for this part:
