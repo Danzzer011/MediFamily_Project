@@ -1,5 +1,7 @@
+import { DATA_SOURCE } from '../config/dataSource';
 import type { Appointment, AppointmentInput } from '../models/Appointment';
 import { demoAppointmentRepository } from './demo/demoAppointmentRepository';
+import { supabaseAppointmentRepository } from './supabase/supabaseAppointmentRepository';
 
 /** Appointments of one profile (FR05). The caller must have access to the profile. */
 export type AppointmentRepository = {
@@ -15,5 +17,4 @@ export type AppointmentRepository = {
   remove(profileId: string, id: string, expectedVersion: number): Promise<void>;
 };
 
-// Phase 1: demonstration data. Replace with the Supabase adapter in Phase 2.
-export const appointmentRepository: AppointmentRepository = demoAppointmentRepository;
+export const appointmentRepository: AppointmentRepository = DATA_SOURCE === 'supabase' ? supabaseAppointmentRepository : demoAppointmentRepository;

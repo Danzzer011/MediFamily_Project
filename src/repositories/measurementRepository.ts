@@ -1,5 +1,7 @@
+import { DATA_SOURCE } from '../config/dataSource';
 import type { Measurement, MeasurementInput } from '../models/Measurement';
 import { demoMeasurementRepository } from './demo/demoMeasurementRepository';
+import { supabaseMeasurementRepository } from './supabase/supabaseMeasurementRepository';
 
 /** Health measurements of one profile (FR08). The caller must have access to the profile. */
 export type MeasurementRepository = {
@@ -15,5 +17,4 @@ export type MeasurementRepository = {
   remove(profileId: string, id: string, expectedVersion: number): Promise<void>;
 };
 
-// Phase 1: demonstration data. Replace with the Supabase adapter in Phase 2.
-export const measurementRepository: MeasurementRepository = demoMeasurementRepository;
+export const measurementRepository: MeasurementRepository = DATA_SOURCE === 'supabase' ? supabaseMeasurementRepository : demoMeasurementRepository;
