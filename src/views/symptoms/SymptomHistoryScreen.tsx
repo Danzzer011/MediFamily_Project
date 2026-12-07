@@ -91,6 +91,7 @@ export default function SymptomHistoryScreen({ profileId }: { profileId: string 
       )}
 
       <View style={styles.demoNotice}>
+        <Button title="Back up to Google Drive" variant="secondary" onPress={() => router.push(`${base}/backup`)} />
         <DemoDataNotice dataSource={DATA_SOURCE} />
       </View>
     </LedgerScreen>

@@ -109,23 +109,31 @@ The prompt pointed to `docs/codex-brief-fr10.md`; Codex read that file as the de
 - Voice note model/validation, recording state controller and tests, Expo audio adapter, demo and Supabase repositories, viewmodel, screen and route.
 - One voice note button on saved symptom entries, SDK 57 audio/filesystem dependencies, microphone config, and a new private-storage migration. Existing migrations were not edited.
 - Setup and manual validation notes in `docs/fr10-voice-drive-setup.md`.
+- Drive JSON export model, separate native sign-in and HTTP upload repositories with tests, backup viewmodel/screen/route, a history button, optional client ID variables and conditional iOS config plugin.
 
 ### Choices the AI made that the specification did not settle
 
 - Native Android/iOS recording only; web displays an availability message.
 - Maximum audio size is 5 MiB; unfinished recordings are discarded on navigation/backgrounding.
 - One fixed private storage object per symptom, with five-minute signed playback URLs.
+- Drive backup exports all diary text as JSON, including body areas; audio is excluded. Each action creates a new file, with a 5 MiB multipart limit. There is no restore/import.
+- Google sign-in requires a native development build. Only `drive.file` is requested as an additional API scope; the native SDK also uses basic identity scopes. Client IDs come from environment variables, with no client secrets. The Calendar code and app authentication were not edited.
 
 ### Checks the AI ran
 
 - First `npx jest --runInBand`: 92 tests passed (73 existing, 19 new).
 - Final task 1 checks: `npx jest --runInBand` passed 92 tests in 13 suites; `npx tsc --noEmit` and `npx expo lint` both exited 0.
 - Initial TypeScript/lint checks found test imports, nullability and React compiler lint issues; these were corrected before committing.
+- Final task 2 checks: `npx jest --runInBand` passed 115 tests in 16 suites (23 new Drive tests); `npx tsc --noEmit` and `npx expo lint` both exited 0.
+- The initial native sign-in test mock interfered with the Expo Jest setup; the sign-in SDK loader was made injectable and the tests now mock only the required SDK/native availability behavior. A test-edit syntax error was corrected. No production Jest configuration was changed.
+- `npx expo config --type public --json` exited 0 without Google configuration. A separate config assertion passed with a synthetic iOS client ID, checking the derived URL scheme and preservation of the audio config.
+- `npx expo export --platform web --output-dir .expo/fr10-web-check` exited 0 and exported 60 routes, including voice diary and Drive backup. Output reported terminal-color warnings and the existing expo-notifications web support notice. This was a compilation/static export check, not a visual browser test.
 
 ### Not checked
 
 - Real microphone/playback, physical devices, native builds, local persistence on a phone.
 - SQL migration execution and live Supabase storage/RLS. No database or Google accounts/projects were created or changed.
+- Live Google OAuth/consent, physical-device sign-in, real Drive upload, and Calendar coexistence. These need the teammate's OAuth clients and a configured native build.
 
 ### Critical analysis (to be written by Saged)
 
