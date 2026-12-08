@@ -12,6 +12,7 @@ import LedgerScreen from '../../components/ledger/LedgerScreen';
 import SectionLabel from '../../components/ledger/SectionLabel';
 import LinkAction from '../../components/LinkAction';
 import LoadingView from '../../components/LoadingView';
+import { DATA_SOURCE } from '../../config/dataSource';
 import { formatIsoDate } from '../../models/dates';
 import { useThemeColors } from '../../theme';
 import { usePrescriptionDetailsViewModel } from '../../viewmodels/prescriptions/usePrescriptionDetailsViewModel';
@@ -134,7 +135,7 @@ export default function PrescriptionDetailsScreen({
         <Button title="Delete prescription" variant="danger" disabled={vm.deleting} onPress={vm.askToDelete} />
       </View>
       <View style={styles.demoNotice}>
-        <DemoDataNotice />
+        <DemoDataNotice dataSource={DATA_SOURCE} />
       </View>
 
       <ConfirmDialog

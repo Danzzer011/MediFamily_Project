@@ -13,6 +13,7 @@ import LedgerScreen from '../../components/ledger/LedgerScreen';
 import PageTitle from '../../components/ledger/PageTitle';
 import SectionLabel from '../../components/ledger/SectionLabel';
 import LoadingView from '../../components/LoadingView';
+import { DATA_SOURCE } from '../../config/dataSource';
 import { COMMON_STOCK_UNITS } from '../../models/Medication';
 import { useThemeColors } from '../../theme';
 import { useStockFormViewModel } from '../../viewmodels/stock/useStockFormViewModel';
@@ -108,7 +109,7 @@ export default function StockFormScreen({ profileId, medicationId }: { profileId
         </View>
       ) : null}
       <View style={styles.demoNotice}>
-        <DemoDataNotice />
+        <DemoDataNotice dataSource={DATA_SOURCE} />
       </View>
 
       <ConfirmDialog

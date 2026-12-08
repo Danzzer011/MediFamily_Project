@@ -12,6 +12,7 @@ import LedgerScreen from '../../components/ledger/LedgerScreen';
 import PageTitle from '../../components/ledger/PageTitle';
 import SectionLabel from '../../components/ledger/SectionLabel';
 import LoadingView from '../../components/LoadingView';
+import { DATA_SOURCE } from '../../config/dataSource';
 import { formatIsoDate } from '../../models/dates';
 import { needsRefill, treatmentStatus, type Medication, type TreatmentStatus } from '../../models/Medication';
 import { stockSummary } from '../../models/stock';
@@ -127,7 +128,7 @@ export default function MedicationListScreen({ profileId }: { profileId: string 
         <Button title="Add medication" onPress={() => router.push(`/profiles/${profileId}/medications/new`)} />
       </Dock>
       <View style={styles.demoNotice}>
-        <DemoDataNotice />
+        <DemoDataNotice dataSource={DATA_SOURCE} />
       </View>
     </LedgerScreen>
   );

@@ -16,6 +16,7 @@ import PageTitle from '../../components/ledger/PageTitle';
 import SectionLabel from '../../components/ledger/SectionLabel';
 import LinkAction from '../../components/LinkAction';
 import LoadingView from '../../components/LoadingView';
+import { DATA_SOURCE } from '../../config/dataSource';
 import { useThemeColors } from '../../theme';
 import { usePrescriptionFormViewModel } from '../../viewmodels/prescriptions/usePrescriptionFormViewModel';
 
@@ -202,7 +203,7 @@ export default function PrescriptionFormScreen({
         <Button title="Cancel" variant="secondary" disabled={vm.saving} onPress={() => router.back()} />
       </Dock>
       <View style={styles.demoNotice}>
-        <DemoDataNotice />
+        <DemoDataNotice dataSource={DATA_SOURCE} />
       </View>
     </LedgerScreen>
   );

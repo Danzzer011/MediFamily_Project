@@ -14,6 +14,7 @@ import PageTitle from '../../components/ledger/PageTitle';
 import Pill from '../../components/ledger/Pill';
 import SectionLabel from '../../components/ledger/SectionLabel';
 import LoadingView from '../../components/LoadingView';
+import { DATA_SOURCE } from '../../config/dataSource';
 import { datePartsIso } from '../../models/dateTime';
 import type { Prescription } from '../../models/Prescription';
 import { useThemeColors } from '../../theme';
@@ -67,7 +68,7 @@ export default function PrescriptionListScreen({ profileId }: { profileId: strin
         <Button title="Add prescription" onPress={() => router.push(`/profiles/${profileId}/prescriptions/new`)} />
       </Dock>
       <View style={styles.demoNotice}>
-        <DemoDataNotice />
+        <DemoDataNotice dataSource={DATA_SOURCE} />
       </View>
     </LedgerScreen>
   );

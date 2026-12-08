@@ -12,6 +12,7 @@ import PageTitle from '../../components/ledger/PageTitle';
 import Pill from '../../components/ledger/Pill';
 import SectionLabel from '../../components/ledger/SectionLabel';
 import LoadingView from '../../components/LoadingView';
+import { DATA_SOURCE } from '../../config/dataSource';
 import type { Medication } from '../../models/Medication';
 import { formatAmount, refillStatus, stockSummary } from '../../models/stock';
 import { useThemeColors } from '../../theme';
@@ -102,7 +103,7 @@ export default function StockScreen({ profileId }: { profileId: string }) {
 
       <Text style={[styles.note, { color: colors.textMuted }]}>Stock is updated by hand. Reminders never change the quantity.</Text>
       <View style={styles.demoNotice}>
-        <DemoDataNotice />
+        <DemoDataNotice dataSource={DATA_SOURCE} />
       </View>
     </LedgerScreen>
   );
