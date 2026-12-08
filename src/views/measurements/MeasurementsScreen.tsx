@@ -67,6 +67,7 @@ export default function MeasurementsScreen({ profileId }: { profileId: string })
         <PageTitle text={vm.isNew ? 'New measurement' : 'Edit measurement'} />
         {vm.formError ? <ErrorBanner message={vm.formError} /> : null}
         <View style={styles.form}>
+          {vm.staleRecord ? <Button title="Discard my edits and load latest" variant="secondary" onPress={vm.reloadLatest} /> : null}
           <View style={styles.block}>
             <Text style={[styles.label, { color: colors.text }]}>Type</Text>
             <View accessibilityRole="radiogroup" style={styles.chips}>
@@ -79,10 +80,10 @@ export default function MeasurementsScreen({ profileId }: { profileId: string })
           {isPressure ? (
             <View style={styles.pair}>
               <View style={styles.half}>
-                <LedgerField label="Top number" tag="Systolic" value={vm.value} onChangeText={vm.setValue} error={vm.errors.value} keyboardType="decimal-pad" />
+                <LedgerField label="Top number" tag="Systolic" value={vm.value} onChangeText={vm.setValue} error={vm.errors.value} keyboardType="number-pad" />
               </View>
               <View style={styles.half}>
-                <LedgerField label="Bottom number" tag="Diastolic" value={vm.diastolic} onChangeText={vm.setDiastolic} error={vm.errors.diastolic} keyboardType="decimal-pad" />
+                <LedgerField label="Bottom number" tag="Diastolic" value={vm.diastolic} onChangeText={vm.setDiastolic} error={vm.errors.diastolic} keyboardType="number-pad" />
               </View>
             </View>
           ) : (

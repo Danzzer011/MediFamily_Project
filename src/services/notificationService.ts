@@ -4,6 +4,27 @@ import { Platform } from 'react-native';
 export type NotificationPermission = 'granted' | 'denied' | 'undetermined';
 
 const ANDROID_CHANNEL_ID = 'medication-reminders';
+export const APPOINTMENT_ANDROID_CHANNEL_ID = 'appointment-reminders';
+
+export type ScheduledNotificationInfo = {
+  identifier: string;
+  title: string | null;
+  body: string | null;
+  triggerTimestampMs: number | null;
+};
+
+function isUnavailabilityError(error: unknown): boolean {
+  if (!error || typeof error !== 'object') return false;
+  const candidate = error as { name?: unknown; code?: unknown; message?: unknown };
+  const name = typeof candidate.name === 'string' ? candidate.name : '';
+  const code = typeof candidate.code === 'string' ? candidate.code : '';
+  const message = typeof candidate.message === 'string' ? candidate.message : '';
+  return (
+    name === 'UnavailabilityError' ||
+    code === 'ERR_UNAVAILABLE' ||
+    /not available|unavailable|not supported/i.test(message)
+  );
+}
 
 type NotificationsModule = typeof import('expo-notifications');
 
@@ -35,14 +56,18 @@ function notifications(): NotificationsModule {
   if (!loaded) {
     // eslint-disable-next-line @typescript-eslint/no-require-imports
     loaded = require('expo-notifications') as NotificationsModule;
-    loaded.setNotificationHandler({
-      handleNotification: async () => ({
-        shouldShowBanner: true,
-        shouldShowList: true,
-        shouldPlaySound: true,
-        shouldSetBadge: false,
-      }),
-    });
+    try {
+      loaded.setNotificationHandler({
+        handleNotification: async () => ({
+          shouldShowBanner: true,
+          shouldShowList: true,
+          shouldPlaySound: true,
+          shouldSetBadge: false,
+        }),
+      });
+    } catch {
+      // Ignore in unsupported Expo runtimes so the rest of the app still loads cleanly.
+    }
   }
   return loaded;
 }
@@ -54,26 +79,56 @@ export function prepareNotifications(): void {
 
 export async function getNotificationPermission(): Promise<NotificationPermission> {
   if (!notificationsSupported()) return 'denied';
-  const { status } = await notifications().getPermissionsAsync();
-  return status as NotificationPermission;
+  try {
+    const { status } = await notifications().getPermissionsAsync();
+    return status as NotificationPermission;
+  } catch (error) {
+    if (isUnavailabilityError(error)) return 'denied';
+    throw error;
+  }
 }
 
 // Android 8+ needs a channel before a notification can be shown. Creating it again is harmless.
-async function ensureAndroidChannel(): Promise<void> {
-  if (Platform.OS !== 'android') return;
-  const module = notifications();
-  await module.setNotificationChannelAsync(ANDROID_CHANNEL_ID, {
-    name: 'Medication reminders',
-    importance: module.AndroidImportance.HIGH,
-  });
+async function ensureChannel(channelId: string, name: string): Promise<void> {
+  if (!notificationsSupported() || Platform.OS !== 'android') return;
+  try {
+    const module = notifications();
+    await module.setNotificationChannelAsync(channelId, {
+      name,
+      importance: module.AndroidImportance.HIGH,
+    });
+  } catch (error) {
+    if (!isUnavailabilityError(error)) throw error;
+  }
 }
 
 /** Asks the operating system for permission. On Android 13+ this shows the system prompt. */
 export async function requestNotificationPermission(): Promise<NotificationPermission> {
   if (!notificationsSupported()) return 'denied';
-  await ensureAndroidChannel();
-  const { status } = await notifications().requestPermissionsAsync();
-  return status as NotificationPermission;
+  try {
+    await ensureChannel(ANDROID_CHANNEL_ID, 'Medication reminders');
+    const { status } = await notifications().requestPermissionsAsync();
+    return status as NotificationPermission;
+  } catch (error) {
+    if (isUnavailabilityError(error)) return 'denied';
+    throw error;
+  }
+}
+
+export async function requestAppointmentNotificationPermission(): Promise<NotificationPermission> {
+  if (!notificationsSupported()) return 'denied';
+  try {
+    await ensureChannel(APPOINTMENT_ANDROID_CHANNEL_ID, 'Appointment reminders');
+    const { status } = await notifications().requestPermissionsAsync();
+    return status as NotificationPermission;
+  } catch (error) {
+    if (isUnavailabilityError(error)) return 'denied';
+    throw error;
+  }
+}
+
+export async function ensureAppointmentNotificationChannel(): Promise<void> {
+  await ensureChannel(APPOINTMENT_ANDROID_CHANNEL_ID, 'Appointment reminders');
 }
 
 export type LocalNotification = {
@@ -85,14 +140,30 @@ export type LocalNotification = {
   data?: Record<string, string>;
 };
 
-/** Schedules one notification at an exact time and returns its identifier. */
+/** Schedules one medication reminder at an exact time and returns its identifier. */
 export async function scheduleNotification(notification: LocalNotification): Promise<string> {
-  await ensureAndroidChannel();
+  await ensureChannel(ANDROID_CHANNEL_ID, 'Medication reminders');
   const module = notifications();
   return module.scheduleNotificationAsync({
     identifier: notification.identifier,
     content: { title: notification.title, body: notification.body, data: notification.data ?? {} },
     trigger: { type: module.SchedulableTriggerInputTypes.DATE, date: notification.at, channelId: ANDROID_CHANNEL_ID },
+  });
+}
+
+/** Schedules one notification with an explicit identifier (e.g. `mf-apt:...`) and optional channel. */
+export async function scheduleIdentifiedNotification(
+  identifier: string,
+  title: string,
+  body: string,
+  at: Date,
+  channelId: string = APPOINTMENT_ANDROID_CHANNEL_ID,
+): Promise<string> {
+  const module = notifications();
+  return module.scheduleNotificationAsync({
+    identifier,
+    content: { title, body },
+    trigger: { type: module.SchedulableTriggerInputTypes.DATE, date: at, channelId },
   });
 }
 
@@ -103,8 +174,42 @@ export async function listScheduledIdentifiers(): Promise<string[]> {
   return requests.map((request) => request.identifier);
 }
 
+function extractTriggerTimestampMs(trigger: unknown): number | null {
+  if (!trigger || typeof trigger !== 'object') return null;
+  const candidate = trigger as { value?: unknown; date?: unknown };
+  if (typeof candidate.value === 'number' && Number.isFinite(candidate.value)) return candidate.value;
+  if (candidate.date instanceof Date) return candidate.date.getTime();
+  if (typeof candidate.date === 'number' && Number.isFinite(candidate.date)) return candidate.date;
+  return null;
+}
+
+/** Lists OS-scheduled notifications matching a prefix, or null if listing is unsupported. */
+export async function getScheduledNotificationsByPrefix(prefix: string): Promise<ScheduledNotificationInfo[] | null> {
+  if (!notificationsSupported()) return null;
+  try {
+    const module = notifications();
+    if (typeof module.getAllScheduledNotificationsAsync !== 'function') return null;
+    const requests = await module.getAllScheduledNotificationsAsync();
+    return requests
+      .filter((request) => request.identifier.startsWith(prefix))
+      .map((request) => ({
+        identifier: request.identifier,
+        title: request.content?.title ?? null,
+        body: request.content?.body ?? null,
+        triggerTimestampMs: extractTriggerTimestampMs(request.trigger),
+      }));
+  } catch (error) {
+    if (isUnavailabilityError(error)) return null;
+    throw error;
+  }
+}
+
 export async function cancelNotifications(ids: string[]): Promise<void> {
   if (!notificationsSupported() || ids.length === 0) return;
-  const module = notifications();
-  await Promise.all(ids.map((id) => module.cancelScheduledNotificationAsync(id)));
+  try {
+    const module = notifications();
+    await Promise.all(ids.map((id) => module.cancelScheduledNotificationAsync(id)));
+  } catch (error) {
+    if (!isUnavailabilityError(error)) throw error;
+  }
 }

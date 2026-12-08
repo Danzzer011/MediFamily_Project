@@ -78,6 +78,18 @@ export function zoneLabel(timeZone: string): string {
   return `${(timeZone.split('/').pop() ?? timeZone).replace(/_/g, ' ')} time`;
 }
 
+// Returns a valid IANA time zone name, falling back to 'UTC'.
+export function safeTimeZone(timeZone: string | null | undefined): string {
+  const trimmed = timeZone?.trim();
+  if (!trimmed) return 'UTC';
+  try {
+    new Intl.DateTimeFormat('en-US', { timeZone: trimmed });
+    return trimmed;
+  } catch {
+    return 'UTC';
+  }
+}
+
 // "2026-10-12" -> { day: '12', month: 'OCT', year: '2026' } for a list row (a date without a time).
 export function datePartsIso(date: IsoDate) {
   const [year, month, day] = date.split('-').map(Number);

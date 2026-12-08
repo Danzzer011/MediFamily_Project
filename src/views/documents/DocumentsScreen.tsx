@@ -2,11 +2,11 @@ import { router, Stack } from 'expo-router';
 import type { ReactNode } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
-import AttachmentPreview from '../../components/AttachmentPreview';
 import Button from '../../components/Button';
 import ChoiceChip from '../../components/ChoiceChip';
 import ConfirmDialog from '../../components/ConfirmDialog';
 import DemoDataNotice from '../../components/DemoDataNotice';
+import { DATA_SOURCE } from '../../config/dataSource';
 import ErrorBanner from '../../components/ErrorBanner';
 import ErrorView from '../../components/ErrorView';
 import DateColumn from '../../components/ledger/DateColumn';
@@ -29,11 +29,12 @@ import { labelFor } from '../../models/text';
 import { useThemeColors } from '../../theme';
 import { monoFont } from '../../theme/medifamily-theme';
 import { useDocumentsViewModel } from '../../viewmodels/documents/useDocumentsViewModel';
+import DocumentViewer from './DocumentViewer';
 
 // Medical Documents page (FR07): the selected profile's documents, with add, open, edit details and delete.
-export default function DocumentsScreen({ profileId }: { profileId: string }) {
+export default function DocumentsScreen({ profileId, documentId }: { profileId: string; documentId?: string }) {
   const colors = useThemeColors();
-  const vm = useDocumentsViewModel(profileId);
+  const vm = useDocumentsViewModel(profileId, documentId);
 
   // the header shows the page name while loading, on an error and in the list
   const pageTitle = <Stack.Screen options={{ title: 'Medical documents' }} />;
@@ -80,6 +81,7 @@ export default function DocumentsScreen({ profileId }: { profileId: string }) {
         <PageTitle text={adding ? 'New document' : 'Edit document'} />
         {vm.formError ? <ErrorBanner message={vm.formError} /> : null}
         <View style={styles.form}>
+          {vm.staleRecord ? <Button title="Discard my edits and load latest" variant="secondary" onPress={vm.reloadLatest} /> : null}
           <View style={styles.block}>
             <View style={styles.labelRow}>
               <Text style={[styles.label, { color: colors.text }]}>File</Text>
@@ -157,13 +159,15 @@ export default function DocumentsScreen({ profileId }: { profileId: string }) {
         />
         <PageTitle text={d.title} />
         <View style={styles.previewWrap}>
-          {hasRealFile(d) ? (
-            <AttachmentPreview file={{ uri: d.storagePath, fileName: d.originalFileName, mimeType: d.mimeType }} />
+          {DATA_SOURCE === 'supabase' || hasRealFile(d) ? (
+            // key: a different document gets a fresh viewer, so nothing of the previous one shows
+            <DocumentViewer key={d.id} document={d} />
           ) : (
+            // the demo's made-up sample documents have no file: say so instead of pretending to open one
             <View style={[styles.preview, { borderColor: colors.border, backgroundColor: colors.notice }]}>
               <Icon name={fileTypeOf(d)} size={44} color={colors.textMuted} />
               <Text style={[styles.previewText, { color: colors.textMuted }]}>
-                {isPdf(d) ? 'PDF document. No preview for this sample.' : 'Photo preview'}
+                {isPdf(d) ? 'PDF document. No preview for this sample.' : 'Sample photo. No preview for this sample.'}
               </Text>
             </View>
           )}
@@ -191,7 +195,7 @@ export default function DocumentsScreen({ profileId }: { profileId: string }) {
           </View>
         </View>
         <View style={styles.demoNotice}>
-          <DemoDataNotice />
+          <DemoDataNotice dataSource={DATA_SOURCE} />
         </View>
         {deleteDialog}
       </LedgerScreen>
@@ -203,6 +207,7 @@ export default function DocumentsScreen({ profileId }: { profileId: string }) {
     <LedgerScreen>
       <Stack.Screen options={{ title: 'Medical documents', headerTitle: profile.name, headerBackVisible: true, headerLeft: undefined }} />
       <PageTitle text="Medical documents" />
+      {vm.linkNotice ? <ErrorBanner message={vm.linkNotice} /> : null}
       {vm.documents.length > 0 ? (
         <>
           <SectionLabel label="Newest first" count={vm.documents.length} />
@@ -223,7 +228,7 @@ export default function DocumentsScreen({ profileId }: { profileId: string }) {
         </View>
       )}
       <View style={styles.demoNotice}>
-        <DemoDataNotice />
+        <DemoDataNotice dataSource={DATA_SOURCE} />
       </View>
     </LedgerScreen>
   );
@@ -255,7 +260,7 @@ function fileTypeOf(file: { mimeType: string }): 'image' | 'pdf' {
   return isPdf(file) ? 'pdf' : 'image';
 }
 
-// Files picked on this device have a real address. The demo documents do not, so they show no preview.
+// Demo mode: files added in this session have a real address; the made-up samples do not.
 function hasRealFile(doc: MedicalDocument): boolean {
   return /^(file|content|blob|data|https?):/.test(doc.storagePath);
 }

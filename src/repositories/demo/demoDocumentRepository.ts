@@ -1,8 +1,9 @@
 // DEMONSTRATION DATA — see demoDatabase.ts.
 import { AppError } from '../../models/errors';
-import { isPdf, type MedicalDocument } from '../../models/MedicalDocument';
+import { normalisePickedFile, validatePickedFile, type MedicalDocument } from '../../models/MedicalDocument';
 import type { DocumentRepository } from '../documentRepository';
 import { demoRequest, demoTables, findAccessibleProfile, newDemoId, nowIso, removeWhere, requireDemoAccount } from './demoDatabase';
+import { findForVersionedChange } from './demoVersioning';
 
 const SEED_TIME = '2026-10-01T09:00:00.000Z';
 
@@ -39,13 +40,12 @@ function checkAccess(profileId: string) {
   findAccessibleProfile(profileId, requireDemoAccount().id);
 }
 
-function findOwn(profileId: string, id: string): MedicalDocument {
-  const found = documents.find((d) => d.id === id && d.profileId === profileId);
-  if (!found) throw new AppError('not_found', 'This document no longer exists.');
-  return found;
+// The document of this profile, if it is still at the version that was loaded.
+function findCurrent(profileId: string, id: string, expectedVersion: number): MedicalDocument {
+  return findForVersionedChange(documents, (d) => d.id === id && d.profileId === profileId, expectedVersion);
 }
 
-// No version check on edit or delete yet. The Phase 2 backend adds it.
+// Edits and deletions take the loaded version and change nothing if it is outdated.
 export const demoDocumentRepository: DocumentRepository = {
   async list(profileId) {
     await demoRequest('read');
@@ -56,12 +56,26 @@ export const demoDocumentRepository: DocumentRepository = {
       .map((d) => ({ ...d }));
   },
 
+  async get(profileId, documentId) {
+    await demoRequest('read');
+    try {
+      checkAccess(profileId);
+    } catch (error) {
+      // no access, or no such profile: answer the same as "not found", so nothing is revealed
+      if (error instanceof AppError && (error.code === 'not_allowed' || error.code === 'not_found')) return null;
+      throw error; // e.g. the session has ended
+    }
+    const found = documents.find((d) => d.id === documentId && d.profileId === profileId);
+    return found ? { ...found } : null;
+  },
+
   async create(profileId, details, file) {
     await demoRequest('write');
     checkAccess(profileId);
-    if (!isPdf(file) && !file.mimeType.startsWith('image/')) {
-      throw new AppError('validation', 'This file type is not supported. Choose a photo (like JPG or PNG) or a PDF.');
-    }
+    // the same supported types as prescription attachments and, later, the storage bucket (R7)
+    const fileProblem = validatePickedFile(file);
+    if (fileProblem) throw new AppError('validation', fileProblem);
+    const checked = normalisePickedFile(file);
     const time = nowIso();
     const created: MedicalDocument = {
       ...details,
@@ -70,30 +84,51 @@ export const demoDocumentRepository: DocumentRepository = {
       createdAt: time,
       updatedAt: time,
       profileId,
-      storagePath: file.uri, // demo only: Phase 2 uploads the file to private storage
-      originalFileName: file.fileName,
-      mimeType: file.mimeType,
+      storagePath: checked.uri, // demo only: Phase 2 uploads the file to private storage
+      originalFileName: checked.fileName,
+      mimeType: checked.mimeType,
     };
     documents.push(created);
     return { ...created };
   },
 
-  async updateDetails(profileId, id, details) {
+  async updateDetails(profileId, id, expectedVersion, details) {
     await demoRequest('write');
     checkAccess(profileId);
-    const existing = findOwn(profileId, id);
+    const existing = findCurrent(profileId, id, expectedVersion);
     Object.assign(existing, details, { version: existing.version + 1, updatedAt: nowIso() });
     return { ...existing };
   },
 
-  async remove(profileId, id) {
+  async downloadFile(profileId, documentId) {
+    await demoRequest('read');
+    checkAccess(profileId);
+    const found = documents.find((d) => d.id === documentId && d.profileId === profileId);
+    if (!found) throw new AppError('not_found');
+    // the made-up sample documents have no stored file; a file added in the demo keeps its address
+    if (!/^(file|content|blob|data):/.test(found.storagePath)) {
+      throw new AppError('not_found', 'This sample document has no stored file.');
+    }
+    const response = await fetch(found.storagePath);
+    return { bytes: await response.arrayBuffer(), mimeType: found.mimeType, fileName: found.originalFileName };
+  },
+
+  async remove(profileId, id, expectedVersion) {
     await demoRequest('write');
     checkAccess(profileId);
-    findOwn(profileId, id);
+    // all checks run before anything changes, so a refused or stale delete changes nothing
+    findCurrent(profileId, id, expectedVersion);
+    const time = nowIso();
     removeWhere(documents, (d) => d.id === id);
-    // a prescription keeps its written details, it only loses the link to this document
+    // A prescription keeps its written details, medicines and schedule links; it only loses the
+    // link to this document. Like the backend (FK "set null" + version trigger), losing the link is
+    // a change, so its version goes up and an outdated prescription form cannot bring it back.
     for (const prescription of demoTables.prescriptions) {
-      if (prescription.attachmentDocumentId === id) prescription.attachmentDocumentId = null;
+      if (prescription.attachmentDocumentId === id) {
+        prescription.attachmentDocumentId = null;
+        prescription.version += 1;
+        prescription.updatedAt = time;
+      }
     }
   },
 };

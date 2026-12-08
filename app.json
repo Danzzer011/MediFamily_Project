@@ -41,7 +41,14 @@
           "cameraPermission": "MediFamily uses the camera to photograph prescriptions and medical documents."
         }
       ],
-      "expo-secure-store"
+      "expo-secure-store",
+      "expo-sharing",
+      [
+        "expo-calendar",
+        {
+          "calendarPermission": "MediFamily uses your calendar to export scheduled appointments as a one-time copy."
+        }
+      ]
     ],
     "experiments": {
       "typedRoutes": true,
