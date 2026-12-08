@@ -18,6 +18,7 @@
 // Outcomes: PASS, FAIL, BLOCKED, N/A, and WINDOW = a response served from a cache filled BEFORE the change
 // (a documented remaining window, not a fresh authorisation failure).
 import { createClient } from '@supabase/supabase-js';
+import { Buffer } from 'node:buffer';
 import { createHash, randomBytes } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';

@@ -15,6 +15,7 @@
 //   supabase/tests/.document-deletion-go-<run>
 // Phase 2: D10, D11 (retry paths) and the final checks. Results: supabase/tests/results/document-deletion-<run>.md
 import { createClient } from '@supabase/supabase-js';
+import { Buffer } from 'node:buffer';
 import { createHash, randomBytes } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';

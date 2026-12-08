@@ -1,5 +1,6 @@
 // Run only after both Task 14 migrations are approved and applied to Medifamily-test.
 import assert from 'node:assert/strict';
+import { Buffer } from 'node:buffer';
 import { randomBytes, randomUUID } from 'node:crypto';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { createClient } from '@supabase/supabase-js';
