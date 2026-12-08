@@ -8,7 +8,7 @@ Deployment is to be coordinated with Mohab (after his Task 13 deployment, which 
 | Check | Result |
 |---|---|
 | PGlite (Postgres 17, in-process): Daniel's 2 profile migrations + Mohab's 3 medical-documents migrations + step 2 | all 6 apply in order |
-| `supabase/tests/profile-deletion-pglite.mjs` scenarios (+ stand-in module tables) | **81 passed, 0 failed** |
+| `supabase/tests/profile-deletion-pglite.mjs` scenarios (+ stand-in module tables) | **90 passed, 0 failed** |
 | `supabase/tests/profile-deletion-race.mjs` (real PostgreSQL 17.12, two connections) | **9 passed, 0 failed** |
 | jest (whole app, incl. `delete-profile/profileDeletionFlow.test.ts`, `profileDeletionErrors.test.ts`) | 110 passed |
 | `tsc --noEmit`, `eslint .` | clean (Deno entry points `supabase/functions/**/index.ts` excluded; their logic is in tested files) |
@@ -55,6 +55,10 @@ Storage API, policies and the Edge Function runtime were **not** exercised.
    begin waits for an upload in progress and then lists it; an upload during finish waits and is refused after; an
    upload checked before finish is refused after it; no deadlock. With the guard disabled the same race leaves an orphan.
    Change for Mohab's module: a refused upload to a pending/deleted profile now says `not_allowed` (still 42501).
+   Defence in depth (if a late file still lands after the profile is deleted, e.g. the guard bypassed): the former
+   creator cannot read it (no document row) or link it (profile gone); after 24 hours it is listed by
+   `list_orphan_document_objects`, `is_orphan_document_object` agrees, `claim_orphan_document_object` claims and retires
+   the name, and after removal the folder is empty and the name cannot be uploaded again (PGlite, check 3c).
 2. **Retry and recovery.** The same request (same `expectedVersion`) resumes a pending deletion. For an app restart, the
    creator-only RPC `list_my_unfinished_profile_deletions()` returns the hidden profile with the version to send; the
    profiles page shows "Deletion not finished" with a "Finish deleting" button (only when the user presses it, only with

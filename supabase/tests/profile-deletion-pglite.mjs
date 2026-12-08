@@ -273,6 +273,32 @@ ok('check 3: profile deletion still lists the claimed object (already retired, n
 await q(`delete from storage.objects where name = $1`, [xOrphan]); // removed by either side: same result
 ok('check 3: finish after the operator removed it', (await finish(X.id)) === 'deleted');
 
+// 3c. defence in depth (Mohab, 8 Dec): a late upload that still lands after the profile was deleted
+// (simulated by bypassing the guard) stays unreadable and is removed by the orphan maintenance.
+await q(`grant select, insert on storage.objects to authenticated`); // Supabase's default grants
+const L = await makeProfile('Late upload');
+await begin(A, L.id, await version(L.id));
+ok('check 3c: the profile is deleted first', (await finish(L.id)) === 'deleted');
+const late = `${L.id}/llllllll1/late.pdf`;
+await db.exec(`set session_replication_role = replica`);
+await upload(late);
+await db.exec(`set session_replication_role = origin`);
+await db.exec(`select set_config('request.jwt.claim.sub', '${A}', false)`);
+ok('check 3c: the former creator cannot read the late file (no document row)',
+  (await asRole('authenticated', `select count(*)::int n from storage.objects where name = $1`, [late]))[0].n === 0);
+ok('check 3c: nor link it to a document (the profile is gone)', (await err(() => asRole('authenticated',
+  `insert into public.medical_documents (profile_id, title, category, relevant_date, storage_path, original_file_name, mime_type)
+   values ($1, 'Late', 'other', current_date, $2, 'late.pdf', 'application/pdf')`, [L.id, late]))) !== null);
+ok('check 3c: not an orphan candidate before 24 hours', !(await listOrphans()).includes(late));
+await ageObject(late, '25 hours');
+ok('check 3c: after 24 hours it is an orphan candidate', (await listOrphans()).includes(late));
+ok('check 3c: is_orphan_document_object agrees', (await q(`select public.is_orphan_document_object($1) r`, [late]))[0].r === true);
+ok('check 3c: the operator can claim it (path retired)', (await q(`select public.claim_orphan_document_object($1) r`, [late]))[0].r === true && await retired(late));
+await q(`delete from storage.objects where name = $1`, [late]); // the maintenance script removes it via the Storage API
+ok('check 3c: after removal nothing is left in the deleted profile folder',
+  (await q(`select count(*)::int n from storage.objects where name like $1`, [`${L.id}/%`]))[0].n === 0);
+ok('check 3c: the claimed name cannot be uploaded again', (await err(() => upload(late))) !== null);
+
 // ---- check 4: cascade into the other modules (stand-in tables, HANDOFF §7)
 const R = await makeProfile('Cascade');
 const dr = await addDoc(R.id, `${R.id}/rrrrrrrr1/r.pdf`);

@@ -188,7 +188,7 @@ everywhere else. Direct `DELETE` on `profile_members` is revoked and its policy 
   `EXPO_PUBLIC_PROFILE_DELETION=enabled`; until then deletion stays step 1 (hide + cancel invitations, not called permanent).
   Also: upload guard trigger `medical_document_a_profile_guard` on `storage.objects` (refuses uploads into a pending or
   deleted profile's folder) and the creator RPC `list_my_unfinished_profile_deletions()` (the app's "Finish deleting").
-  Checked locally in PGlite (81 scenarios) and on real PostgreSQL 17 for the upload race (9); no live run yet.
+  Checked locally in PGlite (90 scenarios) and on real PostgreSQL 17 for the upload race (9); no live run yet.
 - **Expo Go on Android** crashes on `expo-notifications` (`src/services/notificationService.ts`, in `main` since `075eec4`,
   "ExpoTopicSubscriptionModule"), so profile details, sharing and medications do not open there. Not from this foundation;
   owner of notifications to check.
