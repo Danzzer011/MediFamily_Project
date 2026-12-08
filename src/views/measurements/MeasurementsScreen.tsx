@@ -18,6 +18,7 @@ import LineChart from '../../components/ledger/LineChart';
 import PageTitle from '../../components/ledger/PageTitle';
 import SectionLabel from '../../components/ledger/SectionLabel';
 import LoadingView from '../../components/LoadingView';
+import { DATA_SOURCE } from '../../config/dataSource';
 import { dayParts, splitTimestamp } from '../../models/dateTime';
 import { formatIsoDate } from '../../models/dates';
 import { formatReading, MEASUREMENT_TYPES, UNITS_BY_TYPE, type Measurement } from '../../models/Measurement';
@@ -232,7 +233,7 @@ export default function MeasurementsScreen({ profileId }: { profileId: string })
         </View>
       )}
       <View style={styles.demoNotice}>
-        <DemoDataNotice />
+        <DemoDataNotice dataSource={DATA_SOURCE} />
       </View>
     </LedgerScreen>
   );

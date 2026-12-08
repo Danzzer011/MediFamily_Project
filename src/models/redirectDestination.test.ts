@@ -158,3 +158,22 @@ describe('resolveDestination', () => {
     expect(calls).toBe(0);
   });
 });
+
+describe('symptom pages', () => {
+  const profile = '/profiles/3f2c1a9e-0000-4000-8000-000000000001/symptoms';
+
+  it.each(['', '/new', '/analytics', '/body', '/report', '/area/lower-back', '/3f2c1a9e-0000-4000-8000-000000000002'])(
+    'returns to symptoms%s after login',
+    (rest) => {
+      expect(toSafeDestination(profile + rest)).toBe(profile + rest);
+    },
+  );
+
+  it.each(['/voice/3f2c1a9e-0000-4000-8000-000000000002', '/area/lower-back/extra', '/../sharing', '/area/..'])('rejects symptoms%s', (rest) => {
+    expect(toSafeDestination(profile + rest)).toBeNull();
+  });
+
+  it('drops query parameters', () => {
+    expect(toSafeDestination(profile + '?next=https://example.com')).toBe(profile);
+  });
+});

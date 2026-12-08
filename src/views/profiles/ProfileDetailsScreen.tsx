@@ -100,6 +100,7 @@ export default function ProfileDetailsScreen({ profileId }: { profileId: string 
         <Tile icon="activity" title="Health measurements" line={lines?.measurements} onPress={() => router.push(`${base}/measurements`)} />
         <Tile icon="clipboard" title="Prescriptions" line={lines?.prescriptions} onPress={() => router.push(`${base}/prescriptions`)} />
         <Tile icon="folder" title="Medical documents" line={lines?.documents} onPress={() => router.push(`${base}/documents`)} />
+        <Tile icon="activity" title="Symptoms" onPress={() => router.push(`${base}/symptoms`)} />
       </View>
 
       <SectionLabel label="Family" />

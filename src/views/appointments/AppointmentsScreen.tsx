@@ -20,6 +20,7 @@ import SectionLabel from '../../components/ledger/SectionLabel';
 import Segmented from '../../components/ledger/Segmented';
 import LinkAction from '../../components/LinkAction';
 import LoadingView from '../../components/LoadingView';
+import { DATA_SOURCE } from '../../config/dataSource';
 import { APPOINTMENT_STATUSES, type Appointment } from '../../models/Appointment';
 import { dayParts, splitTimestamp, zoneLabel } from '../../models/dateTime';
 import { formatIsoDate } from '../../models/dates';
@@ -257,7 +258,7 @@ export default function AppointmentsScreen({ profileId }: { profileId: string })
       )}
 
       <View style={styles.demoNotice}>
-        <DemoDataNotice />
+        <DemoDataNotice dataSource={DATA_SOURCE} />
       </View>
 
       <Modal visible={vm.pendingExport !== null} transparent animationType="fade" onRequestClose={vm.cancelCalendarExport}>
