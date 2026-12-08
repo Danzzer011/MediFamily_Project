@@ -135,9 +135,11 @@ const medicineSnapshot = (row) =>
     .map((m) => [m.medicine_name, m.dosage_instructions, m.medication_id, m.position]));
 
 async function main() {
-  // preflight: the tables must exist and the function must be deployed
+  // preflight before any fixture: the tables must exist. The probe runs without a session, and the
+  // migrations revoke every anon privilege, so an existing table answers 42501 (permission denied).
+  // Only a missing table (42P01, or PostgREST's PGRST205) stops the run.
   const probeRx = await newClient().from('prescriptions').select('id').limit(1);
-  if (probeRx.error) {
+  if (probeRx.error && probeRx.error.code !== '42501') {
     console.error('The prescriptions table is not available. Apply the migrations first. No fixtures were created.');
     process.exit(1);
   }
