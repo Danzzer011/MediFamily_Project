@@ -4,7 +4,7 @@ import { isBodyArea, type Symptom, type SymptomInput } from '../../models/Sympto
 import type { SymptomRepository } from '../symptomRepository';
 import { unwrap } from './supabaseErrors';
 
-// One row of the symptoms table (supabase/migrations/20261207000000_symptoms.sql).
+// One row of the symptoms table (supabase/migrations/20261208130000_symptoms.sql).
 type SymptomRow = {
   id: string;
   profile_id: string;

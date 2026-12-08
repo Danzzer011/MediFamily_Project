@@ -201,3 +201,24 @@ What I changed and why, and how I verified it:
 ### Rationale (to be written by Saged)
 
 Why I used AI for this part:
+
+## Entry 6: migration file names
+
+- **Date:** 8 December 2026
+- **Tool / model:** Claude Code (Anthropic), Claude Sonnet 5.5
+
+### Prompts (verbatim)
+
+1. "Rename in your branch: 20261207000000_symptoms.sql → 20261208130000_symptoms.sql, and 20261207000100_symptom_voice.sql → 20261208130100_symptom_voice.sql (it clashes with Mohab's appointments migration). Don't change the content."
+
+### Output
+
+- Both files renamed with the SQL unchanged; the two places that name them (a code comment and the setup note) updated.
+
+### Critical analysis (to be written by Saged)
+
+What I changed and why, and how I verified it:
+
+### Rationale (to be written by Saged)
+
+Why I used AI for this part:
