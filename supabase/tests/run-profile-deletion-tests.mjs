@@ -4,7 +4,13 @@
 //   - supabase/migrations/20261208000100_profile_deletion_step2.sql
 //   - Edge Function supabase/functions/delete-profile (same JWT setting as delete-document)
 //
-//   node supabase/tests/run-profile-deletion-tests.mjs --run-synthetic <test project ref>
+//   node supabase/tests/run-profile-deletion-tests.mjs --run-synthetic <test project ref> [--pause-for-sql]
+//
+// --pause-for-sql adds L13-L21 (interrupted deletion and recovery, Mohab's checks 2 and 5): the runner
+// writes one SQL statement to a temporary file outside the repo, waits while it is run in the SQL
+// editor of the test project (it starts a deletion and stops before any file is removed, like an app
+// closed or a Storage failure right after begin), then checks what the app sees and finishes the
+// deletion with the same request. The file holds only synthetic ids and is deleted afterwards.
 //
 // Publishable key only (from .env.local). Synthetic accounts (random passwords, never printed or
 // stored) and synthetic files only; it changes only the data it creates. Tokens, keys, ids, paths and
@@ -12,13 +18,16 @@
 //
 // Accounts: A (creator of P and Q), B (accepted member of P), D (outsider).
 // P has 2 documents and 1 upload without a document row; Q has no files.
+// R (with --pause-for-sql) has 1 document and 1 upload without a row, B is a member.
 // Not covered here (manual, see the results file): a Storage outage (503) and its retry.
 // Results: supabase/tests/results/profile-deletion-live-<run>.md
 import { createClient } from '@supabase/supabase-js';
 import { Buffer } from 'node:buffer';
 import { randomBytes } from 'node:crypto';
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
+import { createInterface } from 'node:readline/promises';
 import { fileURLToPath } from 'node:url';
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -41,6 +50,7 @@ const env = { ...readEnvLocal(), ...process.env };
 const url = (env.EXPO_PUBLIC_SUPABASE_URL ?? '').replace(/\/$/, '');
 const key = env.EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY;
 const [mode, confirmedRef, ...extraArgs] = process.argv.slice(2);
+const pauseForSql = extraArgs[0] === '--pause-for-sql';
 
 function isPublishableKey(value) {
   if (/^sb_publishable_[A-Za-z0-9_-]+$/.test(value ?? '')) return true;
@@ -51,7 +61,8 @@ function isPublishableKey(value) {
   }
 }
 // the project ref is typed by the person running it and must match .env.local; it is not stored here
-if (mode !== '--run-synthetic' || !/^[a-z0-9]{20}$/.test(confirmedRef ?? '') || extraArgs.length ||
+if (mode !== '--run-synthetic' || !/^[a-z0-9]{20}$/.test(confirmedRef ?? '') ||
+    extraArgs.length > (pauseForSql ? 1 : 0) ||
     url !== `https://${confirmedRef}.supabase.co` || !isPublishableKey(key)) {
   console.error('Confirm the approved test project with --run-synthetic <project ref>, and configure its URL and publishable key in .env.local.');
   process.exit(2);
@@ -174,12 +185,91 @@ await test('L10', 'A', 'upload a new name into the deleted profile folder', 'ref
 await test('L11', 'A', 'the same request again', '404 not_found (already deleted)', async () => statusIs(await callDelete(A.token, { profileId: P.id, expectedVersion: pVersion }), 404, 'not_found'));
 await test('L12', 'A', 'delete Q (no files)', '200 deleted', async () => statusIs(await callDelete(A.token, { profileId: Q.id, expectedVersion: Q.version }), 200));
 
+// ---------------------------------------------------------------- interrupted deletion and recovery
+if (pauseForSql) {
+  const R = await createProfile(A, `Synthetic R ${runId}`);
+  {
+    const inv = await A.client.rpc('invite_by_email', { p_profile_id: R.id, p_email: B.email });
+    if (inv.error) throw new Error('invite failed');
+    const acc = await B.client.rpc('respond_to_invitation', { p_invitation_id: inv.data.id, p_expected_version: inv.data.version, p_accept: true });
+    if (acc.error) throw new Error('accept failed');
+  }
+  const rPaths = [await addDocument(A, R.id, 'r-one'), await addDocument(A, R.id, 'r-orphan', false)];
+  const rVersion = (await A.client.from('family_profiles').select('version').eq('id', R.id).single()).data.version;
+
+  // begin (files listed, the profile hidden), then finish while the files are still in Storage: it must
+  // refuse with storage_object_present and leave the profile pending. Nothing is removed.
+  const sqlFile = join(tmpdir(), `mf-pdel-${runId}.sql`);
+  writeFileSync(sqlFile, `-- synthetic test data only; run once in the SQL editor of the TEST project
+do $$
+begin
+  perform public.begin_profile_deletion('${A.id}'::uuid, '${R.id}'::uuid, ${rVersion});
+  begin
+    perform public.finish_profile_deletion('${R.id}'::uuid);
+    raise exception 'UNEXPECTED: finish succeeded while files were still in Storage';
+  exception when others then
+    if sqlerrm <> 'storage_object_present' then raise; end if;
+  end;
+  raise notice 'interrupted deletion ready (finish refused with storage_object_present)';
+end;
+$$;
+`);
+  const prompt = createInterface({ input: process.stdin, output: process.stdout });
+  await prompt.question(`Run the statement in ${sqlFile} in the SQL editor of the test project, then press Enter. `);
+  prompt.close();
+  rmSync(sqlFile, { force: true });
+
+  const listOf = async (user) => {
+    const r = await user.client.rpc('list_my_unfinished_profile_deletions');
+    return r.error ? null : r.data;
+  };
+  await test('L13', 'A, B', 'after the interruption: R hidden (also after an app restart: new sign-in)', 'neither sees R', async () => {
+    const a = await A.client.from('family_profiles').select('id').eq('id', R.id);
+    const b = await B.client.from('family_profiles').select('id').eq('id', R.id);
+    return { pass: a.data?.length === 0 && b.data?.length === 0, actual: `A ${a.data?.length ?? 'error'}, B ${b.data?.length ?? 'error'}` };
+  });
+  await test('L14', 'A (creator)', 'list my unfinished deletions', 'R, with the version A confirmed', async () => {
+    const list = await listOf(A);
+    const row = list?.find((x) => x.profile_id === R.id);
+    return { pass: list?.length === 1 && row?.expected_version === rVersion, actual: list ? `${list.length} row(s)${row ? row.expected_version === rVersion ? ', same version' : ', OTHER version' : ', R missing'}` : 'error' };
+  });
+  await test('L15', 'B (member), D', 'list my unfinished deletions', 'empty for both', async () => {
+    const b = await listOf(B);
+    const d = await listOf(D);
+    return { pass: b?.length === 0 && d?.length === 0, actual: `B ${b?.length ?? 'error'}, D ${d?.length ?? 'error'}` };
+  });
+  await test('L16', 'A, B', 'upload a new file into R while the deletion is pending', 'refused for both', async () => {
+    const a = await A.client.storage.from(BUCKET).upload(`${R.id}/${uploadId()}/late.pdf`, syntheticPdf('late-a'), { contentType: 'application/pdf', upsert: false });
+    const b = await B.client.storage.from(BUCKET).upload(`${R.id}/${uploadId()}/late.pdf`, syntheticPdf('late-b'), { contentType: 'application/pdf', upsert: false });
+    return { pass: Boolean(a.error) && Boolean(b.error), actual: `A ${a.error ? 'refused' : 'ACCEPTED'}, B ${b.error ? 'refused' : 'ACCEPTED'}` };
+  });
+  await test('L17', 'B (member)', 'finish R with the same version', '404 not_found (a pending profile is hidden from everyone but its creator)', async () =>
+    statusIs(await callDelete(B.token, { profileId: R.id, expectedVersion: rVersion }), 404, 'not_found'));
+  await test('L18', 'A', 'finish R with another version', '409 stale_record', async () =>
+    statusIs(await callDelete(A.token, { profileId: R.id, expectedVersion: rVersion + 5 }), 409, 'stale_record'));
+  await test('L19', 'A', '"Finish deleting": the same request with the version from L14', '200 deleted', async () =>
+    statusIs(await callDelete(A.token, { profileId: R.id, expectedVersion: rVersion }), 200));
+  await test('L20', 'A', 'after recovery: list empty, R and its documents gone', 'nothing left', async () => {
+    const list = await listOf(A);
+    const docs = await A.client.from('medical_documents').select('id').eq('profile_id', R.id);
+    return { pass: list?.length === 0 && docs.data?.length === 0, actual: `list ${list?.length ?? 'error'}, documents ${docs.data?.length ?? 'error'}` };
+  });
+  await test('L21', 'A', 'upload again to R\'s deleted file names', 'refused', async () => {
+    const outcomes = [];
+    for (const path of rPaths) {
+      const up = await A.client.storage.from(BUCKET).upload(path, syntheticPdf('again'), { contentType: 'application/pdf', upsert: false });
+      outcomes.push(up.error ? 'refused' : 'ACCEPTED');
+    }
+    return { pass: outcomes.every((x) => x === 'refused'), actual: outcomes.join(', ') };
+  });
+}
+
 // ---------------------------------------------------------------- report (no ids, paths, keys or host)
 const passed = results.filter((r) => r.status === 'PASS').length;
 const lines = [
   `# Profile deletion step 2 – live results (run ${runId})`,
   '',
-  'Test project, synthetic accounts and files only. Manual check still needed: Storage outage -> 503, then the same request -> 200.',
+  `Test project, synthetic accounts and files only.${pauseForSql ? '' : ' L13-L21 (interrupted deletion) not run: use --pause-for-sql.'} Manual check still needed: Storage outage -> 503, then the same request -> 200.`,
   '',
   '| # | Who | Action | Expected | Actual | Result |',
   '|---|---|---|---|---|---|',

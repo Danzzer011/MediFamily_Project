@@ -3,7 +3,8 @@ import { useEffect, useState } from 'react';
 import { useSelectedProfile } from '../../context/SelectedProfileContext';
 import { useSession } from '../../context/SessionContext';
 import { toAppError } from '../../models/errors';
-import type { ProfileSummary } from '../../models/FamilyProfile';
+import type { ProfileSummary, UnfinishedProfileDeletion } from '../../models/FamilyProfile';
+import { profileDeletionFailure } from '../../models/profileDeletionOutcome';
 import type { ProfileInvitation } from '../../models/Sharing';
 import { authRepository } from '../../repositories/authRepository';
 import { profileRepository } from '../../repositories/profileRepository';
@@ -23,17 +24,26 @@ export function useProfilesViewModel() {
   const [loadError, setLoadError] = useState('');
   const [invitationError, setInvitationError] = useState('');
   const [respondingId, setRespondingId] = useState('');
+  const [unfinished, setUnfinished] = useState<UnfinishedProfileDeletion[]>([]);
+  const [finishingId, setFinishingId] = useState('');
+  const [finishError, setFinishError] = useState('');
 
   // load profiles and invitations together every time the page is shown
   useEffect(() => {
     if (reloadKey === 0) return;
     let active = true;
-    Promise.all([profileRepository.listAccessibleProfiles(), sharingRepository.listMyPendingInvitations()])
-      .then(([loadedProfiles, loadedInvitations]) => {
+    Promise.all([
+      profileRepository.listAccessibleProfiles(),
+      sharingRepository.listMyPendingInvitations(),
+      // an extra list: if it cannot load, the page still shows the profiles
+      profileRepository.listUnfinishedDeletions().catch(() => []),
+    ])
+      .then(([loadedProfiles, loadedInvitations, loadedUnfinished]) => {
         if (!active) return;
         setLoadError('');
         setProfiles(loadedProfiles);
         setInvitations(loadedInvitations);
+        setUnfinished(loadedUnfinished);
       })
       .catch((error) => active && setLoadError(toAppError(error).message))
       .finally(() => active && setLoading(false));
@@ -65,6 +75,21 @@ export function useProfilesViewModel() {
     reload(); // an accepted invitation adds the existing profile to the list
   }
 
+  // Finishes a deletion the creator already confirmed (same request, same version). Only when the
+  // user presses the button, never automatically.
+  async function finishDeletion(item: UnfinishedProfileDeletion) {
+    if (finishingId) return;
+    setFinishingId(item.profileId);
+    setFinishError('');
+    try {
+      await profileRepository.deleteProfile(item.profileId, item.expectedVersion);
+    } catch (error) {
+      setFinishError(profileDeletionFailure(error).message);
+    }
+    setFinishingId('');
+    reload();
+  }
+
   async function logOut() {
     clearSelectedProfile();
     await authRepository.signOut();
@@ -78,6 +103,10 @@ export function useProfilesViewModel() {
     loadError,
     invitationError,
     respondingId,
+    unfinished,
+    finishingId,
+    finishError,
+    finishDeletion,
     reload,
     openProfile,
     respondToInvitation,

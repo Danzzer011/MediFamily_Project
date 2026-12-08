@@ -172,4 +172,16 @@ export const supabaseProfileRepository: ProfileRepository = {
       }),
     );
   },
+
+  // Only with step 2: the creator's profiles hidden by a deletion that stopped halfway
+  // (list_my_unfinished_profile_deletions in 20261208000100_profile_deletion_step2.sql).
+  async listUnfinishedDeletions() {
+    if (!PROFILE_DELETION_STEP2) return [];
+    const rows = (unwrap(await getSupabase().rpc('list_my_unfinished_profile_deletions')) ?? []) as {
+      profile_id: string;
+      name: string;
+      expected_version: number;
+    }[];
+    return rows.map((row) => ({ profileId: row.profile_id, name: row.name, expectedVersion: row.expected_version }));
+  },
 };

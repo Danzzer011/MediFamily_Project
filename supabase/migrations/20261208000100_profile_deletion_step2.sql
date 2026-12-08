@@ -13,7 +13,7 @@
 -- pending state that hides everything before any file is removed, removal through the Storage API only,
 -- and a finish step that refuses while a file still exists.
 --
--- Flow (Edge Function delete-profile, service role; the app never calls these directly):
+-- Flow (Edge Function delete-profile, service role; the app calls only list_my_unfinished_profile_deletions, 6c):
 --   1. begin_profile_deletion(actor, profile, expected_version)
 --        creator only; marks the profile pending (= step 1: hidden from everyone, pending invitations
 --        cancelled) if it is not pending yet; marks every live document of the profile pending; retires
@@ -329,6 +329,77 @@ as $$
 $$;
 
 -- -----------------------------------------------------------------------------
+-- 6b. Upload guard (Mohab's check 1): an upload into a profile's folder takes a key-share lock on
+--     the profile row and is refused when the profile is pending deletion or gone.
+--     The upload policy checks has_profile_access without locking, so without this an upload whose
+--     check passed just before finish_profile_deletion could still commit afterwards and leave an
+--     object in the folder of a deleted profile. With it, either:
+--       - the upload commits first -> finish (FOR UPDATE on the profile) waits for it, then sees the
+--         object and refuses with storage_object_present (503, the same request finishes), or
+--       - begin/finish commits first -> the upload's lock re-reads the row: pending or deleted -> refused.
+--     Lock order profile -> path, the same as everywhere else: this trigger is named so it fires
+--     before Mohab's medical_document_check_storage_path (path lock); triggers fire in name order.
+--     A folder that is not a canonical uuid is left to the upload policy (which refuses it), so the
+--     error for invalid names does not change. Refusal uses SQLSTATE 42501, the same as the policy.
+-- -----------------------------------------------------------------------------
+create function public.tg_medical_document_profile_guard()
+returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_folder  text;
+  v_pending boolean;
+begin
+  if new.bucket_id is distinct from 'medical-documents' then
+    return new;
+  end if;
+  v_folder := split_part(new.name, '/', 1);
+  if v_folder !~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' then
+    return new;
+  end if;
+
+  select p.deletion_pending into v_pending
+    from public.family_profiles p
+   where p.id = v_folder::uuid
+     for key share;
+  if not found or v_pending then
+    raise exception using errcode = '42501', message = 'not_allowed',
+      detail = 'The profile is being deleted or no longer exists.';
+  end if;
+  return new;
+end;
+$$;
+revoke all on function public.tg_medical_document_profile_guard() from public, anon, authenticated, service_role;
+
+create trigger medical_document_a_profile_guard
+before insert or update of bucket_id, name on storage.objects
+for each row execute function public.tg_medical_document_profile_guard();
+
+-- -----------------------------------------------------------------------------
+-- 6c. Recovery for the creator (Mohab's check 2): a pending profile is invisible to everyone, so
+--     after an interrupted deletion (503, app closed or restarted) the creator could not find it to
+--     send the same request again. This lists the creator's own unfinished deletions with the version
+--     to send (the confirmed version = pending - 1). It never starts a deletion and changes nothing.
+-- -----------------------------------------------------------------------------
+create function public.list_my_unfinished_profile_deletions()
+returns table (profile_id uuid, name text, expected_version integer)
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select p.id, p.name, p.version - 1
+    from public.family_profiles p
+   where p.deletion_pending
+     and p.creator_id = (select auth.uid())
+   order by p.updated_at;
+$$;
+revoke all on function public.list_my_unfinished_profile_deletions() from public, anon;
+grant execute on function public.list_my_unfinished_profile_deletions() to authenticated;
+
+-- -----------------------------------------------------------------------------
 -- 7. Privileges: service role only; the two internal functions are callable by nobody
 --    (the functions above run as their owner and call them directly).
 -- -----------------------------------------------------------------------------
@@ -380,6 +451,17 @@ begin
       raise exception 'profile deletion step 2: % must be executable by service_role', v_fn;
     end if;
   end loop;
+
+  if not exists (select 1 from pg_trigger t
+                  where t.tgrelid = 'storage.objects'::regclass
+                    and t.tgname = 'medical_document_a_profile_guard' and not t.tgisinternal)
+     or 'medical_document_a_profile_guard' >= 'medical_document_check_storage_path' then
+    raise exception 'profile deletion step 2: the upload guard must exist and fire before the path check';
+  end if;
+  if has_function_privilege('anon', 'public.list_my_unfinished_profile_deletions()', 'execute')
+     or not has_function_privilege('authenticated', 'public.list_my_unfinished_profile_deletions()', 'execute') then
+    raise exception 'profile deletion step 2: list_my_unfinished_profile_deletions must be for signed-in users only';
+  end if;
 
   foreach v_fn in array array[
     'public.profile_storage_work(uuid)',

@@ -73,6 +73,34 @@ export default function ProfilesScreen() {
         </>
       ) : null}
 
+      {vm.unfinished.length > 0 ? (
+        <>
+          <SectionLabel label="Deletion not finished" count={vm.unfinished.length} />
+          {vm.finishError ? (
+            <View style={styles.padded}>
+              <ErrorBanner message={vm.finishError} />
+            </View>
+          ) : null}
+          <LedgerList>
+            {vm.unfinished.map((item) => (
+              <View key={item.profileId} style={styles.invitation}>
+                <Text style={[styles.invitationText, { color: colors.text }]}>
+                  You started deleting <Text style={styles.bold}>{item.name}</Text>’s profile, but it did not finish.
+                  The profile is already hidden from everyone.
+                </Text>
+                <Button
+                  title="Finish deleting"
+                  variant="secondary"
+                  loading={vm.finishingId === item.profileId}
+                  disabled={vm.finishingId !== ''}
+                  onPress={() => vm.finishDeletion(item)}
+                />
+              </View>
+            ))}
+          </LedgerList>
+        </>
+      ) : null}
+
       <SectionLabel label="Your profiles" count={vm.profiles.length} />
       {vm.profiles.length === 0 ? (
         <View style={styles.empty}>

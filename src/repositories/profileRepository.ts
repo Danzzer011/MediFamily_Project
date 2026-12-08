@@ -3,6 +3,7 @@ import type {
   HealthInformation,
   ProfileBasicInput,
   ProfileSummary,
+  UnfinishedProfileDeletion,
 } from '../models/FamilyProfile';
 import { DATA_SOURCE, isProfileDeletionPermanent, PROFILE_DELETION_STEP2 } from '../config/dataSource';
 import { demoProfileRepository } from './demo/demoProfileRepository';
@@ -31,6 +32,8 @@ export type ProfileRepository = {
   ): Promise<FamilyProfile>;
   /** Creator only. Removes the profile with all its records, members and invitations. */
   deleteProfile(profileId: string, expectedVersion: number): Promise<void>;
+  /** Creator only. Deletions this account started but did not finish (empty when step 2 is off). */
+  listUnfinishedDeletions(): Promise<UnfinishedProfileDeletion[]>;
 };
 
 // Demo data by default; Supabase when EXPO_PUBLIC_DATA_SOURCE=supabase (see src/config/dataSource.ts).
