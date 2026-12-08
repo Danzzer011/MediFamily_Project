@@ -45,3 +45,14 @@ export type ProfileSummary = {
   /** Whether the signed-in account created this profile (controls invitations and deletion). */
   isCreator: boolean;
 };
+
+/**
+ * A profile whose deletion this account started but did not finish (the app was closed, or the
+ * connection or file storage failed halfway). It is hidden from everyone already; the creator finishes
+ * the deletion by sending the same request again with expectedVersion.
+ */
+export type UnfinishedProfileDeletion = {
+  profileId: string;
+  name: string;
+  expectedVersion: number;
+};

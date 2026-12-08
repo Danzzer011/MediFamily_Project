@@ -13,6 +13,12 @@ const EXPIRED_AUTH_CODES = ['session_expired', 'session_not_found', 'refresh_tok
 
 export const SESSION_ENDED_MESSAGE = 'Your session has ended. Please log in again.';
 
+// Postgres 57014 (query_canceled): the database stopped the request, usually because it ran into
+// the statement timeout (for example while waiting for a row another request had locked). The
+// request's changes are rolled back, the user is still logged in and online, so trying again is safe.
+const QUERY_CANCELLED_CODE = '57014';
+export const REQUEST_TIMED_OUT_MESSAGE = 'The server took too long and stopped this request. Nothing was changed. Please try again.';
+
 // Turns any Supabase error into the AppError the ViewModels already understand, so every
 // module shows the same messages. Used by all Supabase repositories.
 export function toSupabaseAppError(error: unknown): AppError {
@@ -23,6 +29,10 @@ export function toSupabaseAppError(error: unknown): AppError {
   // our own server functions raise 'stale_record', 'not_allowed', 'not_found' or 'validation:<text>'
   if (SERVER_CODES.includes(message as AppErrorCode)) return new AppError(message as AppErrorCode);
   if (message.startsWith('validation:')) return new AppError('validation', message.slice('validation:'.length));
+
+  // the database cancelled the statement (timeout): not a login problem and not a lost connection.
+  // Decided by the Postgres code only, before the network and login checks.
+  if (e.code === QUERY_CANCELLED_CODE) return new AppError('unknown', REQUEST_TIMED_OUT_MESSAGE);
 
   // no internet / server not reachable
   if (message.includes('Network request failed') || message.includes('Failed to fetch') || e.name === 'AuthRetryableFetchError') {

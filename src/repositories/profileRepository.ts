@@ -3,8 +3,9 @@ import type {
   HealthInformation,
   ProfileBasicInput,
   ProfileSummary,
+  UnfinishedProfileDeletion,
 } from '../models/FamilyProfile';
-import { DATA_SOURCE, isProfileDeletionPermanent } from '../config/dataSource';
+import { DATA_SOURCE, isProfileDeletionPermanent, PROFILE_DELETION_STEP2 } from '../config/dataSource';
 import { demoProfileRepository } from './demo/demoProfileRepository';
 import { supabaseProfileRepository } from './supabase/supabaseProfileRepository';
 
@@ -31,10 +32,13 @@ export type ProfileRepository = {
   ): Promise<FamilyProfile>;
   /** Creator only. Removes the profile with all its records, members and invitations. */
   deleteProfile(profileId: string, expectedVersion: number): Promise<void>;
+  /** Creator only. Deletions this account started but did not finish (empty when step 2 is off). */
+  listUnfinishedDeletions(): Promise<UnfinishedProfileDeletion[]>;
 };
 
 // Demo data by default; Supabase when EXPO_PUBLIC_DATA_SOURCE=supabase (see src/config/dataSource.ts).
 export const profileRepository: ProfileRepository = DATA_SOURCE === 'supabase' ? supabaseProfileRepository : demoProfileRepository;
 
-// False while Supabase deletion is only step 1; screens must not call it permanent.
-export const profileDeletionIsPermanent = isProfileDeletionPermanent(DATA_SOURCE);
+// False while Supabase deletion is only step 1 (EXPO_PUBLIC_PROFILE_DELETION not 'enabled');
+// screens must not call it permanent then.
+export const profileDeletionIsPermanent = isProfileDeletionPermanent(DATA_SOURCE, PROFILE_DELETION_STEP2);

@@ -8,9 +8,12 @@ export type DataSource = 'demo' | 'supabase';
 
 export const DATA_SOURCE: DataSource = process.env.EXPO_PUBLIC_DATA_SOURCE === 'supabase' ? 'supabase' : 'demo';
 
-// Supabase profile deletion is only step 1 for now: the profile is hidden from everyone, but its
-// records and files are not removed yet (Storage cleanup comes with the documents module).
-// So it must not be presented as a permanent deletion.
-export function isProfileDeletionPermanent(source: DataSource): boolean {
-  return source !== 'supabase';
+// Profile deletion step 2 (the delete-profile Edge Function removes the files, then the profile).
+// Off until that function and its migration are deployed: then Supabase deletion is step 1 only.
+export const PROFILE_DELETION_STEP2 = process.env.EXPO_PUBLIC_PROFILE_DELETION === 'enabled';
+
+// Supabase profile deletion without step 2 only hides the profile from everyone: its records and
+// files are not removed, so it must not be presented as a permanent deletion.
+export function isProfileDeletionPermanent(source: DataSource, step2Enabled = false): boolean {
+  return source !== 'supabase' || step2Enabled;
 }

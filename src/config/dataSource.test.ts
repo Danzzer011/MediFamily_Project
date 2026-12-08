@@ -9,7 +9,13 @@ describe('isProfileDeletionPermanent', () => {
     expect(isProfileDeletionPermanent('demo')).toBe(true);
   });
 
-  it('is not presented as permanent with Supabase yet', () => {
+  it('is not presented as permanent with Supabase while only step 1 exists', () => {
     expect(isProfileDeletionPermanent('supabase')).toBe(false);
+    expect(isProfileDeletionPermanent('supabase', false)).toBe(false);
+  });
+
+  it('is permanent with Supabase once step 2 (delete-profile) is enabled', () => {
+    expect(isProfileDeletionPermanent('supabase', true)).toBe(true);
+    expect(isProfileDeletionPermanent('demo', true)).toBe(true);
   });
 });

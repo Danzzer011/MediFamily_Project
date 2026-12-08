@@ -1,12 +1,9 @@
 import { createContext, useContext, useEffect, useState, type ReactNode } from 'react';
 
-import type { Account } from '../models/Account';
 import { authRepository } from '../repositories/authRepository';
+import { trackSession, type SessionState } from './sessionTracking';
 
-type SessionValue = {
-  account: Account | null;
-  isLoading: boolean;
-};
+type SessionValue = SessionState;
 
 // 1. create the context (the "shared box")
 const SessionContext = createContext<SessionValue | null>(null);
@@ -14,22 +11,12 @@ const SessionContext = createContext<SessionValue | null>(null);
 // 2. the provider follows the signed-in account and wraps the whole app (see app/_layout.tsx).
 //    Logging in and out is done by ViewModels through authRepository; this only listens.
 export function SessionProvider({ children }: { children: ReactNode }) {
-  const [account, setAccount] = useState<Account | null>(null);
-  const [isLoading, setIsLoading] = useState(true);
+  const [session, setSession] = useState<SessionState>({ account: null, isLoading: true });
 
-  useEffect(() => {
-    authRepository
-      .getCurrentAccount()
-      .then(setAccount)
-      .catch(() => setAccount(null))
-      .finally(() => setIsLoading(false));
+  // read the saved session, then listen for log in / log out; stop listening when the app closes
+  useEffect(() => trackSession(authRepository, setSession), []);
 
-    // listen for log in / log out, and stop listening when the app closes
-    const unsubscribe = authRepository.onAccountChange(setAccount);
-    return unsubscribe;
-  }, []);
-
-  return <SessionContext.Provider value={{ account, isLoading }}>{children}</SessionContext.Provider>;
+  return <SessionContext.Provider value={session}>{children}</SessionContext.Provider>;
 }
 
 // 3. a custom hook: any page calls useSession() to read the signed-in account

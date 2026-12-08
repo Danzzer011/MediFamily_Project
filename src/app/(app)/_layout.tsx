@@ -1,5 +1,9 @@
 import { Stack } from 'expo-router';
 
+// A page opened directly from a link (or after logging in) gets the profiles list underneath it,
+// so its back arrow leads to the list.
+export const unstable_settings = { initialRouteName: 'index' };
+
 // Signed-in pages. Profile pages set their own title (the profile's name) when they load.
 export default function AppLayout() {
   return (
