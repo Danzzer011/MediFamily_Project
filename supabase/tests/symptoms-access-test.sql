@@ -31,7 +31,7 @@ select t.denied('blank name refused', $q$ insert into public.symptoms (profile_i
 select t.denied('direct update refused', $q$ update public.symptoms set severity = 1 $q$, 'permission denied');
 select t.denied('direct delete refused', $q$ delete from public.symptoms $q$, 'permission denied');
 select t.rows('owner can attach a voice file', $q$ insert into storage.objects (bucket_id, name) values ('symptom-voice','10000000-0000-0000-0000-000000000001/20000000-0000-0000-0000-000000000001/voice.m4a') returning id $q$, 1);
-select t.denied('other file name refused', $q$ insert into storage.objects (bucket_id, name) values ('symptom-voice','10000000-0000-0000-0000-000000000001/20000000-0000-0000-0000-000000000001/other.m4a') $q$, 'row-level');
+select t.denied('other file name refused', $q$ insert into storage.objects (bucket_id, name) values ('symptom-voice','10000000-0000-0000-0000-000000000001/20000000-0000-0000-0000-000000000001/other.m4a') $q$, 'can no longer take');
 
 set request.jwt.claim.sub = '00000000-0000-0000-0000-00000000000b';
 select t.rows('stranger sees no entries', 'select * from public.symptoms', 0);
@@ -55,9 +55,26 @@ select t.denied('signed-out user cannot read', 'select * from public.symptoms', 
 select t.rows('signed-out user sees no voice files', 'select * from storage.objects', 0);
 
 reset role; set role authenticated;
+set request.jwt.claim.sub = '00000000-0000-0000-0000-00000000000b';
+select t.denied('stranger cannot close uploads', $q$ select public.close_symptom_voice('10000000-0000-0000-0000-000000000001','20000000-0000-0000-0000-000000000001',2) $q$, 'not_found');
 set request.jwt.claim.sub = '00000000-0000-0000-0000-00000000000a';
-select t.rows('owner can delete', $q$ select public.delete_symptom('10000000-0000-0000-0000-000000000001','20000000-0000-0000-0000-000000000001',2) $q$, 1);
+select t.denied('old version cannot close uploads', $q$ select public.close_symptom_voice('10000000-0000-0000-0000-000000000001','20000000-0000-0000-0000-000000000001',1) $q$, 'stale_record');
+select t.denied('closed list is private', 'select * from public.symptom_voice_closed', 'permission denied');
+select t.rows('owner closes uploads', $q$ select public.close_symptom_voice('10000000-0000-0000-0000-000000000001','20000000-0000-0000-0000-000000000001',2) $q$, 1);
+select t.denied('late upload refused while closing', $q$ insert into storage.objects (bucket_id, name) values ('symptom-voice','10000000-0000-0000-0000-000000000001/20000000-0000-0000-0000-000000000001/voice.m4a') $q$, 'can no longer take');
+reset role;
+select t.denied('late upload refused even for the storage service', $q$ insert into storage.objects (bucket_id, name) values ('symptom-voice','10000000-0000-0000-0000-000000000001/20000000-0000-0000-0000-000000000001/voice.m4a') $q$, 'can no longer take');
+set role authenticated;
+select t.rows('an edit reopens uploads', $q$ select * from public.update_symptom('10000000-0000-0000-0000-000000000001','20000000-0000-0000-0000-000000000001',2,'Migraine',7,now(),45,null,'neck') $q$, 1);
+select t.rows('upload accepted again', $q$ insert into storage.objects (bucket_id, name) values ('symptom-voice','10000000-0000-0000-0000-000000000001/20000000-0000-0000-0000-000000000001/voice.m4a') returning id $q$, 1);
+select t.rows('remove the extra copy', $q$ delete from storage.objects where id = (select id from storage.objects order by ctid desc limit 1) returning id $q$, 1);
+
+reset role; set role authenticated;
+set request.jwt.claim.sub = '00000000-0000-0000-0000-00000000000a';
+select t.rows('owner can delete', $q$ select public.delete_symptom('10000000-0000-0000-0000-000000000001','20000000-0000-0000-0000-000000000001',3) $q$, 1);
 select t.rows('entry is gone', 'select * from public.symptoms', 0);
 select t.rows('voice file unreachable after delete', 'select * from storage.objects', 0);
 reset role;
 select t.rows('database alone keeps the file, so the app removes it first', 'select * from storage.objects', 1);
+delete from storage.objects;
+select t.denied('upload for a deleted entry refused', $q$ insert into storage.objects (bucket_id, name) values ('symptom-voice','10000000-0000-0000-0000-000000000001/20000000-0000-0000-0000-000000000001/voice.m4a') $q$, 'can no longer take');

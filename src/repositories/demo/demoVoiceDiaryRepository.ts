@@ -16,6 +16,12 @@ export const demoVoiceDiaryRepository: VoiceDiaryRepository = {
     const uri = await AsyncStorage.getItem(key(profileId, id));
     return uri && new File(uri).exists ? { uri } : null;
   },
+  // Demo notes already live on this device, so there is nothing to download or clean up.
+  open(profileId, id) {
+    return demoVoiceDiaryRepository.get(profileId, id);
+  },
+  release() {},
+  async closeForDeletion() {},
   async save(profileId, id, uri, seconds) {
     await demoSymptomRepository.get(profileId, id);
     const source = new File(uri);

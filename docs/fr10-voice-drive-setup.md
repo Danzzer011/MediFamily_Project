@@ -11,7 +11,7 @@ the user to device settings. Interrupted recordings and save/play failures have 
 - Demo: audio is copied from cache to the app's private documents directory. Only its local URI
   is saved in AsyncStorage, keyed by demo account/profile/symptom. Audio is never uploaded.
   Existing demo diary entries themselves still follow the pre-existing in-memory demo lifecycle.
-- Supabase: apply `20261208130100_symptom_voice.sql` **after** the symptoms migration.
+- Supabase: apply `20261208130100_symptom_voice.sql` **after** the symptoms migration, then `20261208130200_symptom_voice_uploads.sql`.
   It creates the private `symptom-voice` bucket (5 MiB, `audio/mp4`) and policies for the exact
   `{profile_id}/{symptom_id}/voice.m4a` object, requiring an existing symptom and
   `has_profile_access`. Upload uses an ArrayBuffer, not React Native Blob/FormData.

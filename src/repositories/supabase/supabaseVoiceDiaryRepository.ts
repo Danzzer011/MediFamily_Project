@@ -1,11 +1,11 @@
-import { File } from 'expo-file-system';
+import { File, Paths } from 'expo-file-system';
 
 import { getSupabase, requireUserId } from '../../config/supabase';
 import { AppError } from '../../models/errors';
 import { validateVoice } from '../../models/voiceDiary';
 import type { VoiceDiaryRepository } from '../voiceDiaryRepository';
 import { supabaseSymptomRepository } from './supabaseSymptomRepository';
-import { unwrap } from './supabaseErrors';
+import { SESSION_ENDED_MESSAGE, unwrap } from './supabaseErrors';
 
 const bucket = () => getSupabase().storage.from('symptom-voice');
 const path = (profileId: string, id: string) => `${profileId}/${id}/voice.m4a`;
@@ -14,11 +14,37 @@ export const supabaseVoiceDiaryRepository: VoiceDiaryRepository = {
     await requireUserId();
     await supabaseSymptomRepository.get(profileId, id);
     const files = unwrap(await bucket().list(`${profileId}/${id}`, { search: 'voice.m4a' }));
-    if (!files?.some((file) => file.name === 'voice.m4a')) return null;
-    // Short-lived playback URL; never persisted in the diary or exported.
-    const data = unwrap(await bucket().createSignedUrl(path(profileId, id), 300));
-    if (!data) throw new AppError('unknown');
-    return { uri: data.signedUrl };
+    return files?.some((file) => file.name === 'voice.m4a') ? { uri: path(profileId, id) } : null;
+  },
+  // No signed links: a link keeps working for someone who has since lost access.
+  // The file is fetched with the user's own login, so the storage rules are checked on every play.
+  async open(profileId, id) {
+    if (!(await supabaseVoiceDiaryRepository.get(profileId, id))) return null;
+    const { data } = await getSupabase().auth.getSession();
+    const token = data.session?.access_token;
+    if (!token) throw new AppError('auth', SESSION_ENDED_MESSAGE);
+    const target = new File(Paths.cache, `voice-${id}-${Date.now()}.m4a`);
+    try {
+      const file = await File.downloadFileAsync(
+        `${process.env.EXPO_PUBLIC_SUPABASE_URL}/storage/v1/object/authenticated/symptom-voice/${path(profileId, id)}`,
+        target,
+        { headers: { Authorization: `Bearer ${token}`, apikey: process.env.EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY ?? '' }, idempotent: true },
+      );
+      return { uri: file.uri };
+    } catch {
+      supabaseVoiceDiaryRepository.release(target.uri);
+      throw new AppError('unknown', 'The voice note could not be downloaded. Please try again.');
+    }
+  },
+  release(uri) {
+    try {
+      const file = new File(uri);
+      if (file.exists) file.delete();
+    } catch { /* The system may already have cleared the cache. */ }
+  },
+  async closeForDeletion(profileId, id, version) {
+    await requireUserId();
+    unwrap(await getSupabase().rpc('close_symptom_voice', { p_profile_id: profileId, p_symptom_id: id, p_expected_version: version }));
   },
   async save(profileId, id, uri, seconds) {
     await requireUserId();

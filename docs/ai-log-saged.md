@@ -222,3 +222,33 @@ What I changed and why, and how I verified it:
 ### Rationale (to be written by Saged)
 
 Why I used AI for this part:
+
+## Entry 7: voice note access and upload race
+
+- **Date:** 8 December 2026
+- **Tool / model:** Claude Code (Anthropic), Claude Sonnet 5.5
+
+### Prompts (verbatim)
+
+1. "If we keep it, it needs: the app deletes the audio when a symptom is deleted; profile deletion also removes symptom-voice files (I'd extend delete-profile, which needs Mohab's OK); short-lived download links or download through an Edge Function like Mohab's documents, so removed members can't keep using an old link; and an upload racing a delete must not leave a file behind."
+2. "Yes, fix them"
+
+### Output
+
+- Playback downloads the audio to the cache with the signed-in user's token (no signed link) and deletes the copy when leaving the screen.
+- New migration `20261208130200_symptom_voice_uploads.sql`: entries are closed to uploads before deletion, and a trigger on `storage.objects` refuses a late upload.
+- Tests for both. Profile deletion was not changed (not my module).
+
+### Checks the AI ran
+
+- 121 tests, `tsc`, ESLint and an Android bundle export passed.
+- Throwaway Postgres: 34 of 34 access checks; an upload finishing during closing or deletion waited and was refused.
+- Not run on a phone or on real Supabase.
+
+### Critical analysis (to be written by Saged)
+
+What I changed and why, and how I verified it:
+
+### Rationale (to be written by Saged)
+
+Why I used AI for this part:

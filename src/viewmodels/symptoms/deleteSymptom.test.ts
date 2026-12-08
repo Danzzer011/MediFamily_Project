@@ -12,6 +12,9 @@ function repositories(currentVersion: number) {
     }),
   };
   const voice = {
+    closeForDeletion: jest.fn(async () => {
+      calls.push('close');
+    }),
     remove: jest.fn(async () => {
       calls.push('voice');
     }),
@@ -20,10 +23,10 @@ function repositories(currentVersion: number) {
 }
 
 describe('deleting a symptom', () => {
-  it('removes the voice note before the entry', async () => {
+  it('closes uploads, then removes the voice note, then the entry', async () => {
     const { calls, symptoms, voice } = repositories(2);
     await deleteSymptom(symptoms, voice, 'p', { id: 's', version: 2 });
-    expect(calls).toEqual(['voice', 'entry']);
+    expect(calls).toEqual(['close', 'voice', 'entry']);
   });
 
   it('keeps the voice note when the entry changed meanwhile', async () => {

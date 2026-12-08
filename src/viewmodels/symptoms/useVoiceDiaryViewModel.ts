@@ -1,6 +1,6 @@
 import { RecordingPresets, useAudioPlayer, useAudioPlayerStatus, useAudioRecorder, useAudioRecorderState } from 'expo-audio';
 import { useFocusEffect } from 'expo-router';
-import { useCallback, useEffect, useMemo, useReducer, useState } from 'react';
+import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react';
 import { AppState } from 'react-native';
 
 import { toAppError } from '../../models/errors';
@@ -20,6 +20,16 @@ export function useVoiceDiaryViewModel(profileId: string, symptomId: string) {
   const playback = useAudioPlayerStatus(player);
   const controller = useMemo(() => createVoiceDiaryController(recorder, player, profileId, symptomId, redraw, setNote), [player, recorder, profileId, symptomId]);
 
+  // The downloaded copy being played, and whether the screen is still showing.
+  const opened = useRef('');
+  const showing = useRef(false);
+  const closeCopy = useCallback(() => {
+    if (!opened.current) return;
+    player.pause();
+    repository.release(opened.current);
+    opened.current = '';
+  }, [player]);
+
   useEffect(() => {
     const subscription = recorder.addListener('recordingStatusUpdate', (status) => {
       if (controller.phase !== 'recording') return;
@@ -31,28 +41,32 @@ export function useVoiceDiaryViewModel(profileId: string, symptomId: string) {
 
   useFocusEffect(useCallback(() => {
     let active = true;
+    showing.current = true;
     setLoading(true);
     repository.get(profileId, symptomId).then((value) => { if (active) { setNote(value); setError(''); } })
       .catch((e) => active && setError(toAppError(e).message)).finally(() => active && setLoading(false));
     const subscription = AppState.addEventListener('change', (state) => {
       if (state !== 'active') { player.pause(); void controller.cancel(); }
     });
-    return () => { active = false; subscription.remove(); player.pause(); void controller.cancel(); };
-  }, [profileId, symptomId, controller, player]));
+    return () => { active = false; showing.current = false; subscription.remove(); player.pause(); closeCopy(); void controller.cancel(); };
+  }, [profileId, symptomId, controller, player, closeCopy]));
 
   async function play() {
     setBusy(true); setError('');
     try {
       if (playback.playing) { player.pause(); return; }
-      const fresh = await repository.get(profileId, symptomId);
+      closeCopy();
+      const fresh = await repository.open(profileId, symptomId);
       if (!fresh) throw new Error();
+      if (!showing.current) { repository.release(fresh.uri); return; }
+      opened.current = fresh.uri;
       player.replace(fresh.uri);
       player.play();
     } catch { setError('The voice note could not be played. Try again.'); }
     finally { setBusy(false); }
   }
   async function remove() {
-    setBusy(true); setError(''); player.pause();
+    setBusy(true); setError(''); player.pause(); closeCopy();
     try { await repository.remove(profileId, symptomId); setNote(null); return true; }
     catch (e) { setError(toAppError(e).message); return false; }
     finally { setBusy(false); }
