@@ -1,7 +1,9 @@
+import { router } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
 import { Platform } from 'react-native';
 
 import { isValidIsoDate, todayIsoDate } from '../../models/dates';
+import { shouldDropDocumentLink } from '../../models/documentLink';
 import { AppError, toAppError } from '../../models/errors';
 import type { FamilyProfile } from '../../models/FamilyProfile';
 import { validatePickedFile, type DocumentCategory, type MedicalDocument, type PickedFile } from '../../models/MedicalDocument';
@@ -97,6 +99,14 @@ export function useDocumentsViewModel(profileId: string, documentId?: string) {
       active = false;
     };
   }, [profileId, documentId, reloadKey]);
+
+  // leaving a linked document for the list (back, delete, reload latest) also removes it from the address
+  const previousMode = useRef(mode);
+  useEffect(() => {
+    const from = previousMode.current;
+    previousMode.current = mode;
+    if (shouldDropDocumentLink(from, mode, documentId)) router.setParams({ documentId: undefined });
+  }, [mode, documentId]);
 
   // Only ever show a document of the profile on screen, even for a moment after the profile changes.
   const shownDocument = selected !== null && selected.profileId === profileId ? selected : null;
