@@ -367,3 +367,17 @@ revoke all on function public.link_prescription_medicine(uuid, uuid, integer, uu
 grant execute on function public.save_prescription(uuid, uuid, integer, text, text, date, uuid, jsonb) to authenticated;
 grant execute on function public.delete_prescription(uuid, uuid, integer) to authenticated;
 grant execute on function public.link_prescription_medicine(uuid, uuid, integer, uuid, uuid) to authenticated;
+
+
+
+-- ---------------------------------------------------------------------------
+-- Safety check (same as Daniel's profile deletion step 2): profile deletion needs every
+-- foreign key to family_profiles to be ON DELETE CASCADE. A wrong FK fails this migration.
+-- ---------------------------------------------------------------------------
+do $$ begin
+  if exists (select 1 from pg_constraint c
+              where c.contype = 'f' and c.confrelid = 'public.family_profiles'::regclass
+                and c.confdeltype <> 'c') then
+    raise exception 'a foreign key to family_profiles is not ON DELETE CASCADE';
+  end if;
+end $$;

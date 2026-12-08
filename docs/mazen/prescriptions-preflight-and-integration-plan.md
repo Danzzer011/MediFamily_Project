@@ -14,7 +14,7 @@ Status (8 Dec 2026): the design and the 42/42 local results were accepted by Moh
 | P6 | PASS: `begin_document_deletion` / `finish_document_deletion` lock the profile, then the document, the same order as `save_prescription` |
 | P7 | PASS: `tg_protect_columns()` on prescriptions without `attachment_document_id` |
 | P8 | Draft unchanged; re-run on the real files: **43/43** (`supabase/tests/mazen/results/prescriptions-draft-on-mohab-migrations-20261208.md`). **Extra check:** applying Mohab's deletion migration after the draft lets **his own guard** validate the foreign key: accepted (a broken foreign key is rejected), see `check-mohab-guard.mjs`. |
-| P9, P10 | Open (Daniel review; rollback note) |
+| P9, P10 | Done (Daniel approved the migrations; his FK safety check is now at the end of both; rollback note written) |
 
 ## 1. Inputs still needed
 

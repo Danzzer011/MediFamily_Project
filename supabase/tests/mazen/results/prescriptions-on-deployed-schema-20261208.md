@@ -1,6 +1,6 @@
 # Local database checks: prescriptions DRAFT on Mohab's REAL document migrations (PGlite emulation, NOT Supabase)
 
-Run: 2026-12-08T12:15:26.494Z - PostgreSQL 17.5 on aarch64-unknown-linux-gnu
+Run: 2026-12-08T12:22:04.996Z - PostgreSQL 17.5 on aarch64-unknown-linux-gnu
 Applied in deployment order: Daniel 20261202000000 + 20261202000100, Mohab 20261202120500 + 20261203000100 + 20261206000100 (real files from Mazen_Handoff.zip), medications, supabase/migrations/20261208120100_prescriptions.sql.
 Documents: uploaded to storage.objects as the user, then inserted (upload guide). Deletion: begin_document_deletion -> object removed -> finish_document_deletion as service_role (delete-document flow). Stand-ins only for auth.uid(), roles and Supabase storage tables/functions.
 
@@ -14,7 +14,7 @@ Documents: uploaded to storage.objects as the user, then inserted (upload guide)
 | 6 | A creator | edit with old version 1 | stale_record | stale_record | PASS |
 | 7 | database | stale edit did not overwrite | Dr. Synthetic | Dr. Synthetic | PASS |
 | 8a | A creator | replace the attachment through save_prescription | ok | ok | PASS |
-| 8b | database | new attachment stored, version 3 | 06cee056-2d0c-4d45-a47b-d2fd4f65de5d/3 | 06cee056-2d0c-4d45-a47b-d2fd4f65de5d/3 | PASS |
+| 8b | database | new attachment stored, version 3 | b614e52e-93b5-472a-89b4-b71d2c38d9ef/3 | b614e52e-93b5-472a-89b4-b71d2c38d9ef/3 | PASS |
 | 8c | A creator | remove the attachment through save_prescription | ok | ok | PASS |
 | 8d | database | link removed (document itself kept), version 4 | null/4/1 | null/4/1 | PASS |
 | 8e | A creator | attach the original document again | ok | ok | PASS |
