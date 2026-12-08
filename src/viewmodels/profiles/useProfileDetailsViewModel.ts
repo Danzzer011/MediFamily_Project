@@ -2,9 +2,9 @@ import { useEffect, useState } from 'react';
 
 import { useSelectedProfile } from '../../context/SelectedProfileContext';
 import { useSession } from '../../context/SessionContext';
-import { toAppError } from '../../models/errors';
 import type { FamilyProfile } from '../../models/FamilyProfile';
 import { profileErrorMessage } from '../../models/profileAccess';
+import { profileDeletionFailure } from '../../models/profileDeletionOutcome';
 import { dayParts } from '../../models/dateTime';
 import { needsRefill, stockOf, treatmentStatus } from '../../models/Medication';
 import { capitalize } from '../../models/text';
@@ -146,14 +146,10 @@ export function useProfileDetailsViewModel(profileId: string) {
       setConfirmingDelete(false);
       return true;
     } catch (error) {
-      const appError = toAppError(error);
-      setDeleteError(
-        appError.code === 'stale_record'
-          ? 'This profile was changed by someone else. The latest version has been loaded — check it, then confirm again.'
-          : profileErrorMessage(appError),
-      );
+      const failure = profileDeletionFailure(error);
+      setDeleteError(failure.message);
       setDeleting(false);
-      if (appError.code === 'stale_record') reload();
+      if (failure.reload) reload();
       return false;
     }
   }

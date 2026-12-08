@@ -121,6 +121,10 @@ everywhere else. Direct `DELETE` on `profile_members` is revoked and its policy 
 - **No direct client UPDATE or DELETE** on the new tables: `revoke update, delete on public.<table> from authenticated;`
   changes go through RPCs that follow `update_profile_basic`: `require_version` → `lock_profile_for_change` (profile
   first) → lock the row → compare version → update.
+- **The `on delete cascade` is required**: profile deletion step 2 removes the profile row and relies on it. A
+  `restrict` / `no action` foreign key to `family_profiles` would leave a deleted profile pending forever (503). Check:
+  `select conrelid::regclass from pg_constraint where contype = 'f' and confrelid = 'public.family_profiles'::regclass and confdeltype <> 'c';`
+  (must return no rows).
 - Works for `medical_documents`, `appointments`, `health_measurements`, `medications`, `prescriptions`, `symptoms`:
   sharing, revoking and deletion then apply to every module at once.
 - **Storage** (confirmed 3 Dec): private bucket **`medical-documents`**, object path **`{profile_id}/{upload_id}/{file_name}`**.

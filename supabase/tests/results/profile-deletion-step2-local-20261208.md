@@ -31,6 +31,19 @@ Storage API, policies and the Edge Function runtime were **not** exercised.
 - A document already pending from an interrupted document deletion is handled (its version is not raised again).
 - Empty profile; batched retirement (more = true, then false) finishing correctly.
 
+## Review after the first draft (8 Dec)
+
+- Folder match uses `name like '<profile_id>/%'` (exact: the upload policy only allows the lower-case uuid folder, and a
+  uuid has no LIKE wildcards), so the name index of `storage.objects` can be used.
+- The migration now refuses to apply if any foreign key to `family_profiles` is not `ON DELETE CASCADE` (a restrict key
+  would leave a deleted profile pending forever). HANDOFF §7 says so for new module tables.
+- Known gap (Storage, not this migration): an upload whose permission check passed just before the profile was deleted can
+  still land after it. It is then an orphan in a folder without a profile, for the orphan cleanup.
+- If a deletion stops halfway (503) the profile is already hidden; the delete screen shows "try again" and does not reload.
+  If the user leaves the screen instead, the operator finishes it (`list_stalled_profile_deletions`, `resume_profile_deletion`,
+  then the Storage removal and `finish_profile_deletion`).
+- Live script prepared, not run: `supabase/tests/run-profile-deletion-tests.mjs` (L1–L12; the 503 retry stays manual).
+
 ## Still to do with Mohab (live, medifamily-test)
 
 1. Apply `20261208000100_profile_deletion_step2.sql` after Task 13; deploy `delete-profile`.

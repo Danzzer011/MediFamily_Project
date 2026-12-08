@@ -81,8 +81,10 @@ as $$
     select o.name
       from storage.objects o
      where o.bucket_id = 'medical-documents'
-       -- the profile's own folder; a uuid contains no LIKE wildcards, but left() avoids LIKE entirely
-       and left(o.name, 37) = p_profile_id::text || '/'
+       -- the profile's own folder. The upload policy only accepts the canonical lower-case uuid as the
+       -- folder, and a uuid has no LIKE wildcards ('%', '_'), so this prefix match is exact and can use
+       -- the name index of storage.objects.
+       and o.name like p_profile_id::text || '/%'
   )
   select n.name,
          exists (select 1 from storage.objects o
@@ -319,7 +321,7 @@ as $$
          p.updated_at,
          (select count(*) from public.medical_documents d where d.profile_id = p.id),
          (select count(*) from storage.objects o
-           where o.bucket_id = 'medical-documents' and left(o.name, 37) = p.id::text || '/')
+           where o.bucket_id = 'medical-documents' and o.name like p.id::text || '/%')
     from public.family_profiles p
    where p.deletion_pending
      and p.updated_at < now() - greatest(coalesce(p_min_age, interval '15 minutes'), interval '5 minutes')
@@ -353,6 +355,15 @@ begin
   if has_table_privilege('authenticated', 'public.family_profiles', 'DELETE')
      or has_table_privilege('anon', 'public.family_profiles', 'DELETE') then
     raise exception 'profile deletion step 2: clients must not have DELETE on family_profiles';
+  end if;
+
+  -- finish deletes the profile row: every foreign key to family_profiles must cascade (HANDOFF §7),
+  -- otherwise the deletion would stay pending forever. Checked again here for the tables that exist now.
+  if exists (select 1 from pg_constraint c
+              where c.contype = 'f'
+                and c.confrelid = 'public.family_profiles'::regclass
+                and c.confdeltype <> 'c') then
+    raise exception 'profile deletion step 2: a foreign key to family_profiles is not ON DELETE CASCADE';
   end if;
 
   foreach v_fn in array array[
