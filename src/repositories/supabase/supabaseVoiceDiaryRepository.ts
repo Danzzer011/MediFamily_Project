@@ -5,8 +5,12 @@ import { AppError } from '../../models/errors';
 import { validateVoice } from '../../models/voiceDiary';
 import type { VoiceDiaryRepository } from '../voiceDiaryRepository';
 import { supabaseSymptomRepository } from './supabaseSymptomRepository';
-import { SESSION_ENDED_MESSAGE, unwrap } from './supabaseErrors';
+import { SESSION_ENDED_MESSAGE, toSupabaseAppError, unwrap } from './supabaseErrors';
 
+// The voice migrations are applied separately from the symptoms one. Where they are not there yet,
+// there can be no recordings, so deleting an entry must not be blocked.
+const NO_SUCH_FUNCTION = 'PGRST202';
+const NO_SUCH_BUCKET = /bucket not found/i;
 const bucket = () => getSupabase().storage.from('symptom-voice');
 const path = (profileId: string, id: string) => `${profileId}/${id}/voice.m4a`;
 export const supabaseVoiceDiaryRepository: VoiceDiaryRepository = {
@@ -44,7 +48,8 @@ export const supabaseVoiceDiaryRepository: VoiceDiaryRepository = {
   },
   async closeForDeletion(profileId, id, version) {
     await requireUserId();
-    unwrap(await getSupabase().rpc('close_symptom_voice', { p_profile_id: profileId, p_symptom_id: id, p_expected_version: version }));
+    const { error } = await getSupabase().rpc('close_symptom_voice', { p_profile_id: profileId, p_symptom_id: id, p_expected_version: version });
+    if (error && error.code !== NO_SUCH_FUNCTION) throw toSupabaseAppError(error);
   },
   async save(profileId, id, uri, seconds) {
     await requireUserId();
@@ -57,6 +62,7 @@ export const supabaseVoiceDiaryRepository: VoiceDiaryRepository = {
   },
   async remove(profileId, id) {
     await requireUserId();
-    unwrap(await bucket().remove([path(profileId, id)]));
+    const { error } = await bucket().remove([path(profileId, id)]);
+    if (error && !NO_SUCH_BUCKET.test(error.message)) throw toSupabaseAppError(error);
   },
 };

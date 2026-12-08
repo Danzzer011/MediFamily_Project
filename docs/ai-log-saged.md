@@ -252,3 +252,29 @@ What I changed and why, and how I verified it:
 ### Rationale (to be written by Saged)
 
 Why I used AI for this part:
+
+## Entry 8: audit
+
+- **Date:** 8 December 2026
+- **Tool / model:** Claude Code (Anthropic), Claude Sonnet 5.5
+
+### Prompts (verbatim)
+
+1. "ok now audit and check and test everything"
+
+### Output
+
+- Found: with only the symptoms migration applied (the team test project), deleting a symptom failed because the voice function and bucket do not exist. Fixed, with two tests.
+- The local database test now allows one stored object per name, as real Storage does.
+
+### Checks the AI ran
+
+- See the commit; not run on a phone.
+
+### Critical analysis (to be written by Saged)
+
+What I changed and why, and how I verified it:
+
+### Rationale (to be written by Saged)
+
+Why I used AI for this part:

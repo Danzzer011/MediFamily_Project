@@ -61,13 +61,13 @@ set request.jwt.claim.sub = '00000000-0000-0000-0000-00000000000a';
 select t.denied('old version cannot close uploads', $q$ select public.close_symptom_voice('10000000-0000-0000-0000-000000000001','20000000-0000-0000-0000-000000000001',1) $q$, 'stale_record');
 select t.denied('closed list is private', 'select * from public.symptom_voice_closed', 'permission denied');
 select t.rows('owner closes uploads', $q$ select public.close_symptom_voice('10000000-0000-0000-0000-000000000001','20000000-0000-0000-0000-000000000001',2) $q$, 1);
+select t.denied('replacing a note is refused while closing', $q$ insert into storage.objects (bucket_id, name) values ('symptom-voice','10000000-0000-0000-0000-000000000001/20000000-0000-0000-0000-000000000001/voice.m4a') on conflict (bucket_id, name) do update set updated_at = now() $q$, 'can no longer take');
 select t.denied('late upload refused while closing', $q$ insert into storage.objects (bucket_id, name) values ('symptom-voice','10000000-0000-0000-0000-000000000001/20000000-0000-0000-0000-000000000001/voice.m4a') $q$, 'can no longer take');
 reset role;
 select t.denied('late upload refused even for the storage service', $q$ insert into storage.objects (bucket_id, name) values ('symptom-voice','10000000-0000-0000-0000-000000000001/20000000-0000-0000-0000-000000000001/voice.m4a') $q$, 'can no longer take');
 set role authenticated;
 select t.rows('an edit reopens uploads', $q$ select * from public.update_symptom('10000000-0000-0000-0000-000000000001','20000000-0000-0000-0000-000000000001',2,'Migraine',7,now(),45,null,'neck') $q$, 1);
-select t.rows('upload accepted again', $q$ insert into storage.objects (bucket_id, name) values ('symptom-voice','10000000-0000-0000-0000-000000000001/20000000-0000-0000-0000-000000000001/voice.m4a') returning id $q$, 1);
-select t.rows('remove the extra copy', $q$ delete from storage.objects where id = (select id from storage.objects order by ctid desc limit 1) returning id $q$, 1);
+select t.rows('upload accepted again (replace, as the app does)', $q$ insert into storage.objects (bucket_id, name) values ('symptom-voice','10000000-0000-0000-0000-000000000001/20000000-0000-0000-0000-000000000001/voice.m4a') on conflict (bucket_id, name) do update set updated_at = now() returning id $q$, 1);
 
 reset role; set role authenticated;
 set request.jwt.claim.sub = '00000000-0000-0000-0000-00000000000a';

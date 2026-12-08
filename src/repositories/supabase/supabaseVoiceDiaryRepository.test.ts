@@ -5,12 +5,16 @@ import { supabaseVoiceDiaryRepository } from './supabaseVoiceDiaryRepository';
 const mockList = jest.fn<() => Promise<{ data: { name: string }[]; error: null }>>();
 const mockDownload = jest.fn<(url: string, target: unknown, options: { headers: Record<string, string> }) => Promise<{ uri: string }>>();
 const mockSignedUrl = jest.fn();
+type Failure = { error: { code?: string; message: string } | null };
+const mockRpc = jest.fn<() => Promise<Failure>>();
+const mockRemove = jest.fn<() => Promise<Failure>>();
 
 jest.mock('../../config/supabase', () => ({
   requireUserId: async () => 'user',
   getSupabase: () => ({
     auth: { getSession: async () => ({ data: { session: { access_token: 'test-token' } } }) },
-    storage: { from: () => ({ list: mockList, createSignedUrl: mockSignedUrl }) },
+    storage: { from: () => ({ list: mockList, createSignedUrl: mockSignedUrl, remove: mockRemove }) },
+    rpc: mockRpc,
   }),
 }));
 jest.mock('./supabaseSymptomRepository', () => ({ supabaseSymptomRepository: { get: async () => ({}) } }));
@@ -50,5 +54,21 @@ describe('playing a voice note', () => {
   it('shows a clear message when access is refused', async () => {
     mockDownload.mockRejectedValue(new Error('403'));
     await expect(supabaseVoiceDiaryRepository.open('p', 's')).rejects.toThrow('could not be downloaded');
+  });
+});
+
+describe('deleting an entry', () => {
+  it('goes ahead where the voice migrations are not applied yet', async () => {
+    mockRpc.mockResolvedValue({ error: { code: 'PGRST202', message: 'Could not find the function' } });
+    mockRemove.mockResolvedValue({ error: { message: 'Bucket not found' } });
+    await expect(supabaseVoiceDiaryRepository.closeForDeletion('p', 's', 1)).resolves.toBeUndefined();
+    await expect(supabaseVoiceDiaryRepository.remove('p', 's')).resolves.toBeUndefined();
+  });
+
+  it('still stops on a real error', async () => {
+    mockRpc.mockResolvedValue({ error: { message: 'stale_record' } });
+    mockRemove.mockResolvedValue({ error: { message: 'Network request failed' } });
+    await expect(supabaseVoiceDiaryRepository.closeForDeletion('p', 's', 1)).rejects.toMatchObject({ code: 'stale_record' });
+    await expect(supabaseVoiceDiaryRepository.remove('p', 's')).rejects.toMatchObject({ code: 'offline' });
   });
 });
