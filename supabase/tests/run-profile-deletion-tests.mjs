@@ -19,6 +19,8 @@
 // Accounts: A (creator of P and Q), B (accepted member of P), D (outsider).
 // P has 2 documents and 1 upload without a document row; Q has no files.
 // R (with --pause-for-sql) has 1 document and 1 upload without a row, B is a member.
+// S is a control profile with 1 document: unchanged by the other deletions (L22), deleted last (L23).
+// Operator check afterwards: supabase/tests/profile-deletion-hosted-checks.sql, part C.
 // Not covered here (manual, see the results file): a Storage outage (503) and its retry.
 // Results: supabase/tests/results/profile-deletion-live-<run>.md
 import { createClient } from '@supabase/supabase-js';
@@ -150,6 +152,10 @@ const Q = await createProfile(A, `Synthetic Q ${runId}`);
   if (acc.error) throw new Error('accept failed');
 }
 const paths = [await addDocument(A, P.id, 'one'), await addDocument(A, P.id, 'two'), await addDocument(A, P.id, 'orphan', false)];
+// S: a control profile with one document that must stay untouched by every other deletion (L22), deleted last (L23)
+const S = await createProfile(A, `Synthetic S ${runId}`);
+await addDocument(A, S.id, 's-keep');
+const sVersion = (await A.client.from('family_profiles').select('version').eq('id', S.id).single()).data.version;
 const pVersion = (await A.client.from('family_profiles').select('version').eq('id', P.id).single()).data.version;
 
 // ---------------------------------------------------------------- refusals (nothing changes)
@@ -263,6 +269,22 @@ $$;
     return { pass: outcomes.every((x) => x === 'refused'), actual: outcomes.join(', ') };
   });
 }
+
+// ---------------------------------------------------------------- unrelated profile and new uploads
+await test('L22', 'A', 'control profile S after all other deletions', 'S and its document unchanged', async () => {
+  // file bytes are served only by Mohab's download-document function: the download is checked in the app (manual step)
+  const profile = await A.client.from('family_profiles').select('id, version').eq('id', S.id);
+  const docs = await A.client.from('medical_documents').select('id, version').eq('profile_id', S.id);
+  return {
+    pass: profile.data?.length === 1 && profile.data[0].version === sVersion && docs.data?.length === 1 && docs.data[0].version === 1,
+    actual: `profile ${profile.data?.length ?? 'error'}${profile.data?.[0]?.version === sVersion ? ' same version' : ''}, documents ${docs.data?.length ?? 'error'}`,
+  };
+});
+await test('L23', 'A', 'a new upload into a live profile still works, then delete S', 'upload accepted; 200 deleted', async () => {
+  await addDocument(A, S.id, 's-new');
+  const version = (await A.client.from('family_profiles').select('version').eq('id', S.id).single()).data.version;
+  return statusIs(await callDelete(A.token, { profileId: S.id, expectedVersion: version }), 200);
+});
 
 // ---------------------------------------------------------------- report (no ids, paths, keys or host)
 const passed = results.filter((r) => r.status === 'PASS').length;
