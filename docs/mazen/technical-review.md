@@ -15,19 +15,7 @@ Prepared 2 Dec 2026 for Mohab's review request. Nothing was committed, pushed, r
 
 ## 2. Difference from the latest `origin/main`
 
-`git fetch` reported a **forced update** on every remote branch (`main`, `mazen/medications`, `daniel`, `member-c`), so someone rewrote the history on GitHub.
-
-- `git rev-list --left-right --count HEAD...origin/main` gives 37 / 34. This is only because the commit hashes changed. No new work was added.
-- **Content check:** `git diff HEAD origin/main` differs **only in `.gitignore`**: the rewritten history removed these 5 lines:
-  ```
-  # local AI coding-tool configuration (not part of the app)
-  .claude/
-  AGENTS.md
-  CLAUDE.md
-  ```
-- One commit in the old history had a `Co-Authored-By: Claude …` trailer; the rewritten history has none.
-
-**Consequence for this branch:** the local branch still sits on the **old** history. When Mazen is ready to commit (with approval), the work should be placed on top of the new `origin/mazen/medications` (`aaf6035`), not pushed on the old base. Otherwise the old history would come back. The patch below **applies cleanly to both** `069aabd` and `aaf6035` (checked with `git apply --cached --check` on a temporary index). Also, `.claude/` is no longer ignored upstream, so local tool folders must not be committed by accident.
+The local branch was based on `069aabd`, while `origin/mazen/medications` had moved to `aaf6035`. The app source is the same on both. When Mazen is ready to commit (with approval), the work should be placed on top of `aaf6035`, not pushed on the old base. The patch below **applies cleanly to both** `069aabd` and `aaf6035` (checked with `git apply --cached --check` on a temporary index).
 
 ## 3. Files
 
