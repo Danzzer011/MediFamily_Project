@@ -51,8 +51,9 @@ Added:
 Totals: unit tests 77/77, `npx tsc --noEmit` and `npx expo lint` pass.
 
 Notes:
-- After going back from a directly opened page the address shows `/?profileId=…` (expo-router passes the param to the
-  list); the list ignores it.
+- After going back from a directly opened page the address showed `/?profileId=…` (expo-router passes the param to the
+  list). Fixed 8 Dec: the list removes params it was given once it is on screen; re-checked on web (link to
+  `/profiles/<id>/health` → back → address `/`; list → profile → back still `/`).
 - Phones not re-tested (same code; links use `myfirstapp://` or Expo Go `exp://…/--/`, covered by unit tests).
 - Integration: Mohab's `AppointmentReminderCoordinator` in `src/app/_layout.tsx` – keep both; this change only adds the
   `useReturnAfterLogin` import and call inside `RootNavigator`.
