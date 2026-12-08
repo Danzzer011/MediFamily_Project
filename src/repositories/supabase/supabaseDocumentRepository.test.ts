@@ -340,6 +340,22 @@ describe('create: failures after the checks', () => {
     expect(mockState.queries).toHaveLength(0);
   });
 
+  it.each([
+    [{ name: 'StorageApiError', message: 'signature verification failed', status: 400, statusCode: '403' }, 'auth', 'session has ended'],
+    [{ name: 'StorageApiError', message: 'database error, code: P0001', status: 500, statusCode: '500' }, 'unknown', 'Something went wrong'],
+    [{ message: 'Unauthorized', statusCode: '401' }, 'auth', 'session has ended'],
+    [{ message: 'Token invalid', status: 401 }, 'auth', 'session has ended'],
+    [{ message: 'Access denied', statusCode: '403' }, 'not_allowed', 'not allowed'],
+    [{ message: 'Forbidden', status: 403 }, 'not_allowed', 'not allowed'],
+    [{ message: 'validation:Choose a new upload name.', statusCode: '400' }, 'validation', 'Choose a new upload name.'],
+  ])('maps storage error %j to %s', async (storageError, expectedCode, expectedMessagePart) => {
+    mockState.upload.mockResolvedValueOnce({ data: null, error: storageError });
+    const error = await rejection(repository.create(PROFILE, details, pickedFile('file:///synthetic/mapped.jpg', 10)));
+    expect(error.code).toBe(expectedCode);
+    expect(error.message).toContain(expectedMessagePart);
+    expect(mockState.queries).toHaveLength(0);
+  });
+
   it('says clearly when the file was uploaded but the row could not be saved, and deletes nothing', async () => {
     mockState.results.push({ data: null, error: { code: '23514', message: 'new row violates check constraint' } });
     const error = await rejection(repository.create(PROFILE, details, pickedFile('file:///synthetic/d.jpg', 10)));

@@ -15,7 +15,7 @@ import {
   validatePickedFile,
 } from '../../models/MedicalDocument';
 import type { DocumentFile, DocumentRepository } from '../documentRepository';
-import { toSupabaseAppError, unwrap } from './supabaseErrors';
+import { SESSION_ENDED_MESSAGE, toSupabaseAppError, unwrap } from './supabaseErrors';
 
 // The private bucket (supabase/migrations/20261202120500). Files are only uploaded from the app;
 // they are read back only through the download-document Edge Function.
@@ -88,16 +88,22 @@ async function readFileBytes(uri: string): Promise<ArrayBuffer> {
 
 type StorageLikeError = { message?: string; status?: number; statusCode?: string | number };
 
-// Storage refusals the user can fix are shown as validation messages; the rest use the shared mapping.
+// Storage refusals the user can fix are shown as validation messages; auth/permission statuses are mapped explicitly; the rest use the shared mapping.
 function toUploadError(error: unknown): AppError {
   const e = (error ?? {}) as StorageLikeError;
-  const status = Number(e.statusCode ?? e.status ?? 0);
+  const codes = [Number(e.statusCode ?? 0), Number(e.status ?? 0)];
   const message = (e.message ?? '').toLowerCase();
-  if (status === 413 || message.includes('exceeded the maximum allowed size') || message.includes('too large')) {
+  if (codes.includes(413) || message.includes('exceeded the maximum allowed size') || message.includes('too large')) {
     return new AppError('validation', FILE_TOO_LARGE_MESSAGE);
   }
-  if (status === 415 || message.includes('mime type') || message.includes('invalid_mime_type')) {
+  if (codes.includes(415) || message.includes('mime type') || message.includes('invalid_mime_type')) {
     return new AppError('validation', UNSUPPORTED_FILE_MESSAGE);
+  }
+  if (codes.includes(401) || message.includes('signature verification failed') || message.includes('jwt expired')) {
+    return new AppError('auth', SESSION_ENDED_MESSAGE);
+  }
+  if (codes.includes(403)) {
+    return new AppError('not_allowed');
   }
   return toSupabaseAppError(error);
 }
