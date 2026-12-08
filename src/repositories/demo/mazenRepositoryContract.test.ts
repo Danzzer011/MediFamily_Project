@@ -54,7 +54,7 @@ describe('deletion rules (FR04, data plan §8)', () => {
     const [document] = await documentRepository.list(FATHER);
     const prescription = await prescriptionRepository.createPrescription(FATHER, prescriptionInput(medication.id, document.id));
 
-    await prescriptionRepository.deletePrescription(prescription.id, prescription.version);
+    await prescriptionRepository.deletePrescription(FATHER, prescription.id, prescription.version);
 
     await expect(prescriptionRepository.getPrescription(prescription.id)).rejects.toMatchObject({ code: 'not_found' });
     await expect(medicationRepository.getMedication(medication.id)).resolves.toMatchObject({ id: medication.id });
@@ -75,7 +75,7 @@ describe('deletion rules (FR04, data plan §8)', () => {
   test('unlinking an attachment keeps the document in Medical documents', async () => {
     const [document] = await documentRepository.list(FATHER);
     const prescription = await prescriptionRepository.createPrescription(FATHER, prescriptionInput(null, document.id));
-    await prescriptionRepository.updatePrescription(prescription.id, prescription.version, prescriptionInput(null, null));
+    await prescriptionRepository.updatePrescription(FATHER, prescription.id, prescription.version, prescriptionInput(null, null));
     expect((await documentRepository.list(FATHER)).some((d) => d.id === document.id)).toBe(true);
   });
 });
@@ -101,11 +101,11 @@ describe('stale edits and deletions are rejected (FR09)', () => {
 
   test('deleting a prescription that someone else changed is rejected', async () => {
     const prescription = await prescriptionRepository.createPrescription(FATHER, prescriptionInput(null));
-    await prescriptionRepository.updatePrescription(prescription.id, prescription.version, {
+    await prescriptionRepository.updatePrescription(FATHER, prescription.id, prescription.version, {
       ...prescriptionInput(null),
       speciality: 'Cardiology',
     });
-    await expect(prescriptionRepository.deletePrescription(prescription.id, prescription.version)).rejects.toMatchObject({
+    await expect(prescriptionRepository.deletePrescription(FATHER, prescription.id, prescription.version)).rejects.toMatchObject({
       code: 'stale_record',
     });
   });

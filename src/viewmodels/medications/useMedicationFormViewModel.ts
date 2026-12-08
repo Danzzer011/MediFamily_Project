@@ -213,6 +213,7 @@ export function useMedicationFormViewModel(profileId: string, medicationId?: str
           // The schedule is saved either way. A failed link is reported, not hidden.
           try {
             await prescriptionRepository.linkMedication(
+              profileId,
               fromPrescription.prescriptionId,
               fromPrescription.prescriptionVersion,
               fromPrescription.medicineId,

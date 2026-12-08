@@ -1,0 +1,16 @@
+import { PGlite } from '@electric-sql/pglite';
+import { readFileSync, readdirSync } from 'node:fs';
+import { join } from 'node:path';
+const [repo, mohab, here] = process.argv.slice(2);
+const db = new PGlite();
+await db.exec(readFileSync(join(here, 'stubs.sql'), 'utf8'));
+const m = (f) => readFileSync(join(repo, 'supabase/migrations', f), 'utf8');
+await db.exec(m('20261202000000_profiles_and_sharing.sql'));
+await db.exec(m('20261202000100_shared_helpers_and_membership_rpcs.sql'));
+for (const f of readdirSync(mohab).filter((x) => x.endsWith('.sql')).sort()) await db.exec(readFileSync(join(mohab, f), 'utf8'));
+await db.exec(m('20261208000100_profile_deletion_step2.sql'));
+await db.exec(m('20261208120000_medications_and_stock.sql'));
+await db.exec(m('20261208120100_prescriptions.sql'));
+const rows = (await db.query(readFileSync(join(repo, 'supabase/tests/mazen/post-deploy-checks.sql'), 'utf8'))).rows;
+for (const r of rows) console.log(`${r.pass ? 'PASS' : 'FAIL'}  ${r.check_name}${r.detail ? '  [' + r.detail + ']' : ''}`);
+process.exit(rows.every((r) => r.pass) ? 0 : 1);

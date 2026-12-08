@@ -40,6 +40,6 @@ async function run(label, draftSql) {
     console.log(`${label}: Mohab's guard REJECTED: ${e.message}`);
   }
 }
-const draft = read(join(repo, 'supabase/drafts/prescriptions.draft.sql'));
+const draft = read(join(repo, 'supabase/migrations/20261208120100_prescriptions.sql'));
 await run('real draft', draft);
 await run('broken draft (ON DELETE NO ACTION)', draft.replace('on delete set null (attachment_document_id)', 'on delete no action'));

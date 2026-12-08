@@ -1,9 +1,9 @@
 -- MediFamily Phase 2: prescriptions (FR04). Owner: Mazen.
 --
--- DRAFT - NOT A MIGRATION YET. Kept in supabase/drafts/ so it cannot be run by accident.
--- It becomes supabase/migrations/<timestamp>_prescriptions.sql only after Mohab's
--- medical_documents migration is applied and verified, with a timestamp AFTER his and after
--- 20261208120000_medications_and_stock.sql.
+-- Run once in the SQL Editor of the TEST project, after review and Mohab's deployment approval.
+-- Order: Daniel 20261202000000, 20261202000100, 20261208000100 -> Mohab 20261202120500,
+-- 20261203000100, 20261206000100 -> 20261208120000_medications_and_stock.sql -> this file.
+-- Recovery: docs/mazen/deployment-recovery.md.
 --
 -- Requires from earlier migrations:
 --   * Daniel:  family_profiles, has_profile_access(), require_version(), lock_profile_for_change(),

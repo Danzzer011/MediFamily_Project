@@ -54,7 +54,7 @@ await db.exec(`
   create policy docs_insert on public.medical_documents for insert to authenticated
     with check (public.has_profile_access(profile_id));
 `);
-await db.exec(readFileSync(join(repo, 'supabase/drafts/prescriptions.draft.sql'), 'utf8'));
+await db.exec(readFileSync(join(repo, 'supabase/migrations/20261208120100_prescriptions.sql'), 'utf8'));
 console.log('applied Daniel x2, medications, stand-in medical_documents, prescriptions draft');
 
 const users = {};
@@ -235,7 +235,7 @@ writeFileSync(process.argv[3] ?? 'prescription-results.md', [
   '# Local database checks: prescriptions DRAFT (PGlite emulation, NOT Supabase)',
   '',
   `Run: ${new Date().toISOString()} - ${(await db.query('select version()')).rows[0].version.split(',')[0]}`,
-  'Applied: Daniel 20261202000000 + 20261202000100, medications 20261208120000, a STAND-IN medical_documents table (data-plan shape, unique (id, profile_id), deletion_pending, read policy hides pending rows), supabase/drafts/prescriptions.draft.sql.',
+  'Applied: Daniel 20261202000000 + 20261202000100, medications 20261208120000, a STAND-IN medical_documents table (data-plan shape, unique (id, profile_id), deletion_pending, read policy hides pending rows), supabase/migrations/20261208120100_prescriptions.sql.',
   'Document deletion is stood in for by: mark deletion_pending, then delete the row (as the server). Mohab\'s real workflow must be re-tested together.',
   '',
   '| # | Who | Action | Expected | Actual | Result |',

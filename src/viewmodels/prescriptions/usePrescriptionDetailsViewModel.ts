@@ -70,7 +70,7 @@ export function usePrescriptionDetailsViewModel(profileId: string, prescriptionI
     setDeleting(true);
     setDeleteError('');
     try {
-      await prescriptionRepository.deletePrescription(prescription.id, prescription.version);
+      await prescriptionRepository.deletePrescription(profileId, prescription.id, prescription.version);
       setConfirmingDelete(false);
       return true;
     } catch (error) {

@@ -51,8 +51,10 @@ for (const file of readdirSync(mohabDir).filter((f) => f.endsWith('.sql')).sort(
   await db.exec(readFileSync(join(mohabDir, file), 'utf8'));
   console.log('applied Mohab ' + file);
 }
+await db.exec(readFileSync(join(repo, 'supabase/migrations/20261208000100_profile_deletion_step2.sql'), 'utf8'));
+console.log('applied Daniel 20261208000100_profile_deletion_step2.sql');
 await db.exec(readFileSync(join(repo, 'supabase/migrations/20261208120000_medications_and_stock.sql'), 'utf8'));
-await db.exec(readFileSync(join(repo, 'supabase/drafts/prescriptions.draft.sql'), 'utf8'));
+await db.exec(readFileSync(join(repo, 'supabase/migrations/20261208120100_prescriptions.sql'), 'utf8'));
 console.log('applied Daniel x2, Mohab x3 (real), medications, prescriptions draft');
 
 const users = {};
@@ -266,7 +268,7 @@ writeFileSync(process.argv[3] ?? 'prescription-results.md', [
   '# Local database checks: prescriptions DRAFT on Mohab\'s REAL document migrations (PGlite emulation, NOT Supabase)',
   '',
   `Run: ${new Date().toISOString()} - ${(await db.query('select version()')).rows[0].version.split(',')[0]}`,
-  'Applied in deployment order: Daniel 20261202000000 + 20261202000100, Mohab 20261202120500 + 20261203000100 + 20261206000100 (real files from Mazen_Handoff.zip), medications, supabase/drafts/prescriptions.draft.sql.',
+  'Applied in deployment order: Daniel 20261202000000 + 20261202000100, Mohab 20261202120500 + 20261203000100 + 20261206000100 (real files from Mazen_Handoff.zip), medications, supabase/migrations/20261208120100_prescriptions.sql.',
   'Documents: uploaded to storage.objects as the user, then inserted (upload guide). Deletion: begin_document_deletion -> object removed -> finish_document_deletion as service_role (delete-document flow). Stand-ins only for auth.uid(), roles and Supabase storage tables/functions.',
   '',
   '| # | Who | Action | Expected | Actual | Result |',

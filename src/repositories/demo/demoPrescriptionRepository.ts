@@ -55,12 +55,15 @@ function medicinesFrom(input: PrescriptionInput, existing: Prescription['medicin
   }));
 }
 
-/** Finds a prescription for a versioned change, as the backend's atomic version check would. */
-function findCurrentPrescription(prescriptionId: string, expectedVersion: number): Prescription {
+/**
+ * Finds a prescription for a versioned change, in the same order as the server functions: the
+ * profile is checked first, then the prescription of THAT profile (missing or changed -> stale).
+ */
+function findCurrentPrescription(profileId: string, prescriptionId: string, expectedVersion: number): Prescription {
   const account = requireDemoAccount();
-  const prescription = demoTables.prescriptions.find((p) => p.id === prescriptionId);
+  findAccessibleProfile(profileId, account.id);
+  const prescription = demoTables.prescriptions.find((p) => p.id === prescriptionId && p.profileId === profileId);
   if (!prescription) throw new AppError('stale_record', 'This prescription was deleted by someone else.');
-  findAccessibleProfile(prescription.profileId, account.id);
   if (prescription.version !== expectedVersion) throw new AppError('stale_record');
   return prescription;
 }
@@ -114,9 +117,9 @@ export const demoPrescriptionRepository: PrescriptionRepository = {
     return copyPrescription(prescription);
   },
 
-  async updatePrescription(prescriptionId, expectedVersion, input) {
+  async updatePrescription(profileId, prescriptionId, expectedVersion, input) {
     await demoRequest('write');
-    const prescription = findCurrentPrescription(prescriptionId, expectedVersion);
+    const prescription = findCurrentPrescription(profileId, prescriptionId, expectedVersion);
     checkInput(prescription.profileId, input);
     // one synchronous step: the prescription and all its medicine rows change together
     Object.assign(prescription, {
@@ -131,17 +134,17 @@ export const demoPrescriptionRepository: PrescriptionRepository = {
     return copyPrescription(prescription);
   },
 
-  async deletePrescription(prescriptionId, expectedVersion) {
+  async deletePrescription(profileId, prescriptionId, expectedVersion) {
     await demoRequest('write');
-    findCurrentPrescription(prescriptionId, expectedVersion);
+    findCurrentPrescription(profileId, prescriptionId, expectedVersion);
     // the medicine rows go with the prescription; linked medication schedules and the
     // attached medical document are separate records and are kept (FR04, data plan §8)
     removeWhere(demoTables.prescriptions, (p) => p.id === prescriptionId);
   },
 
-  async linkMedication(prescriptionId, expectedVersion, medicineId, medicationId) {
+  async linkMedication(profileId, prescriptionId, expectedVersion, medicineId, medicationId) {
     await demoRequest('write');
-    const prescription = findCurrentPrescription(prescriptionId, expectedVersion);
+    const prescription = findCurrentPrescription(profileId, prescriptionId, expectedVersion);
     const medicine = prescription.medicines.find((m) => m.id === medicineId);
     if (!medicine) throw new AppError('stale_record');
     if (!demoTables.medications.some((m) => m.id === medicationId && m.profileId === prescription.profileId)) {

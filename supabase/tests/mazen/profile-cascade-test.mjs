@@ -1,6 +1,5 @@
-// Profile deletion cascade on the full local schema: Daniel x2, Mohab x3 (real), medications,
-// prescriptions draft. Deletes one profile row (as the server would at the last step of profile
-// deletion) and checks that all its medication/prescription/document rows are gone, no error is
+// Profile deletion on the full local schema: Daniel x2, Mohab x3 (real), Daniel's step 2, medications,
+// prescriptions. Deletes one profile through Daniel's real begin/finish_profile_deletion flow and checks that all its medication/prescription/document rows are gone, no error is
 // raised by the triggers, and another profile is untouched. Local emulation, not Supabase.
 import { PGlite } from '@electric-sql/pglite';
 import { randomUUID } from 'node:crypto';
@@ -12,9 +11,20 @@ await db.exec(readFileSync(join(process.argv[1], '..', 'stubs.sql'), 'utf8'));
 for (const f of ['20261202000000_profiles_and_sharing.sql', '20261202000100_shared_helpers_and_membership_rpcs.sql'])
   await db.exec(readFileSync(join(repo, 'supabase/migrations', f), 'utf8'));
 for (const f of readdirSync(mohab).filter((x) => x.endsWith('.sql')).sort()) await db.exec(readFileSync(join(mohab, f), 'utf8'));
+// Daniel's profile deletion step 2 (deployed order: after Mohab's document migrations)
+await db.exec(readFileSync(join(repo, 'supabase/migrations/20261208000100_profile_deletion_step2.sql'), 'utf8'));
 await db.exec(readFileSync(join(repo, 'supabase/migrations/20261208120000_medications_and_stock.sql'), 'utf8'));
-await db.exec(readFileSync(join(repo, 'supabase/drafts/prescriptions.draft.sql'), 'utf8'));
+await db.exec(readFileSync(join(repo, 'supabase/migrations/20261208120100_prescriptions.sql'), 'utf8'));
 
+// Daniel's step-2 rule re-checked AFTER the medication/prescription tables exist:
+// every foreign key to family_profiles must be ON DELETE CASCADE
+const nonCascade = (await db.query(`select c.conrelid::regclass::text as tbl, c.conname from pg_constraint c
+  where c.contype = 'f' and c.confrelid = 'public.family_profiles'::regclass and c.confdeltype <> 'c'`)).rows;
+const allToProfiles = (await db.query(`select count(*)::int as n from pg_constraint c
+  where c.contype = 'f' and c.confrelid = 'public.family_profiles'::regclass`)).rows[0].n;
+console.log(`FKs to family_profiles checked: ${allToProfiles}`);
+console.log('FKs to family_profiles that are not CASCADE:', nonCascade.length ? JSON.stringify(nonCascade) : 'none');
+if (nonCascade.length) process.exit(1);
 const A = randomUUID();
 await db.query('insert into auth.users values ($1, $2)', [A, 'a@example.test']);
 async function as(sql, params = []) {
@@ -46,13 +56,28 @@ const qBefore = await counts(Q.p);
 const qRx = (await db.query('select version, attachment_document_id from public.prescriptions where id = $1', [Q.rx])).rows[0];
 console.log('before  P:', JSON.stringify(await counts(P.p)), ' Q:', JSON.stringify(qBefore));
 let error = null;
-try { await db.query('delete from public.family_profiles where id = $1', [P.p]); } catch (e) { error = e.message; }
+// Daniel's real flow (delete-profile Edge Function): begin -> remove returned objects -> repeat -> finish
+async function asService(sql, params = []) {
+  return db.transaction(async (tx) => { await tx.exec('set local role service_role'); return (await tx.query(sql, params)).rows; });
+}
+let finished = null;
+try {
+  let version = (await db.query('select version from public.family_profiles where id = $1', [P.p])).rows[0].version;
+  for (let round = 0; round < 10; round += 1) {
+    const [{ res }] = await asService('select public.begin_profile_deletion($1, $2, $3) as res', [A, P.p, version]);
+    for (const name of res.object_names ?? []) await db.query("delete from storage.objects where bucket_id = 'medical-documents' and name = $1", [name]);
+    version = (await db.query('select version from public.family_profiles where id = $1', [P.p])).rows[0].version - 1; // retry: confirmed version
+    if (!res.more) break;
+  }
+  finished = (await asService('select public.finish_profile_deletion($1) as res', [P.p]))[0].res;
+} catch (e) { error = e.message; }
+console.log('finish_profile_deletion ->', finished);
 console.log('delete profile P ->', error ?? 'ok');
 const pAfter = await counts(P.p);
 const qAfter = await counts(Q.p);
 const qRxAfter = (await db.query('select version, attachment_document_id from public.prescriptions where id = $1', [Q.rx])).rows[0];
 console.log('after   P:', JSON.stringify(pAfter), ' Q:', JSON.stringify(qAfter));
-const ok = !error && Object.values(pAfter).every((n) => n === 0) && JSON.stringify(qAfter) === JSON.stringify(qBefore)
+const ok = !error && finished === 'deleted' && Object.values(pAfter).every((n) => n === 0) && JSON.stringify(qAfter) === JSON.stringify(qBefore)
   && qRxAfter.version === qRx.version && qRxAfter.attachment_document_id === qRx.attachment_document_id;
 console.log(ok ? 'PASS: P fully removed, Q unchanged (rows, prescription version and attachment)' : 'FAIL');
 process.exit(ok ? 0 : 1);

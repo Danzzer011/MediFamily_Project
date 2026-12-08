@@ -1,6 +1,6 @@
 # Local database checks: medications migration (PGlite emulation, NOT Supabase)
 
-Run: 2026-12-08T11:45:57.352Z - PostgreSQL 17.5 on aarch64-unknown-linux-gnu
+Run: 2026-12-08T12:15:27.379Z - PostgreSQL 17.5 on aarch64-unknown-linux-gnu
 Migrations: Daniel 20261202000000 + 20261202000100, Mazen 20261208120000.
 Stand-ins: auth.users, auth.uid() from a request setting, roles anon/authenticated with Supabase-like default grants.
 

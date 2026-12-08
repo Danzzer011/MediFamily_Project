@@ -284,7 +284,7 @@ export function usePrescriptionFormViewModel(profileId: string, prescriptionId?:
         attachmentDocumentId: documentId,
       };
       const saved = prescriptionId
-        ? await prescriptionRepository.updatePrescription(prescriptionId, version, input)
+        ? await prescriptionRepository.updatePrescription(profileId, prescriptionId, version, input)
         : await prescriptionRepository.createPrescription(profileId, input);
       return saved.id;
     } catch (error) {
