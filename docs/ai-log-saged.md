@@ -96,7 +96,7 @@ Why I used AI for this part:
 - **Date:** 7 December 2026
 - **Tool / model:** Codex (OpenAI), GPT-6 (exact deployed variant not exposed in this session)
 - **Module / feature:** FR10 voice diary, then Google Drive backup
-- **Specification given to the AI:** `docs/codex-brief-fr10.md`, written by Claude Code at Saged's request and included in the voice diary commit.
+- **Specification given to the AI:** `docs/codex-brief-fr10.md`, written by Claude Code at Saged's request. The file was later removed from the working tree; it is kept in Git history in commit `273972d`.
 
 ### Prompts (verbatim, in order)
 
