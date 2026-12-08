@@ -1,3 +1,4 @@
+import { PROFILE_DELETION_STEP2 } from '../../config/dataSource';
 import { getSupabase, requireUserId } from '../../config/supabase';
 import { AppError } from '../../models/errors';
 import {
@@ -10,6 +11,7 @@ import {
 } from '../../models/FamilyProfile';
 import { validateDateOfBirth, validateEmergencyContact, validateProfileName } from '../../models/validation';
 import type { ProfileRepository } from '../profileRepository';
+import { toProfileDeletionError } from './profileDeletionErrors';
 import { unwrap } from './supabaseErrors';
 
 // One row of the family_profiles table (see supabase/migrations).
@@ -150,10 +152,19 @@ export const supabaseProfileRepository: ProfileRepository = {
   },
 
   // Creator only, with the expected version (checked by the database).
-  // INCOMPLETE: this is step 1 of deletion. The profile is hidden from everyone and all
-  // access stops, but its records and stored files are not removed yet. Step 2 (Storage
-  // cleanup, then deleting the row) will be added together with the medical documents module.
+  // Step 2 enabled (EXPO_PUBLIC_PROFILE_DELETION=enabled): the delete-profile Edge Function removes
+  // the profile's files, then the profile with all its records. A 503 means the profile is already
+  // hidden but not finished; the user sends the same request again (never repeated automatically).
+  // Otherwise step 1 only: the profile is hidden from everyone and all access stops, but its
+  // records and stored files are not removed.
   async deleteProfile(profileId, expectedVersion) {
+    if (PROFILE_DELETION_STEP2) {
+      const { error } = await getSupabase().functions.invoke('delete-profile', {
+        body: { profileId, expectedVersion },
+      });
+      if (error) throw await toProfileDeletionError(error);
+      return;
+    }
     unwrap(
       await getSupabase().rpc('request_profile_deletion', {
         p_profile_id: profileId,

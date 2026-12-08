@@ -28,6 +28,7 @@ URL and publishable key are shared privately in the team channel.
 | 1 | `supabase/migrations/20261202000000_profiles_and_sharing.sql` | yes (2 Dec) – unchanged since |
 | 2 | `supabase/migrations/20261202000100_shared_helpers_and_membership_rpcs.sql` | yes (3 Dec) |
 | 3+ | each module's own migration, **later timestamp** (e.g. `20261203…_appointments.sql`) | – |
+| after Mohab's Task 13 | `supabase/migrations/20261208000100_profile_deletion_step2.sql` + Edge Function `supabase/functions/delete-profile` | **no** – draft, deploy together with Mohab |
 
 Applied to the test project only, not to any shared database.
 
@@ -174,8 +175,14 @@ everywhere else. Direct `DELETE` on `profile_members` is revoked and its policy 
 
 ## 10. Known limitations
 
-- **Profile deletion is step 1 only** (hide + cancel invitations). Step 2 (Storage cleanup, then row delete so records
-  cascade) is not built – with the documents module.
+- **Profile deletion step 2 is written but not deployed.** Migration `20261208000100_profile_deletion_step2.sql` and the
+  `delete-profile` Edge Function follow Mohab's document deletion contract (retired paths, path lock 13006, profile ->
+  documents -> paths lock order, pending first, Storage API removal, finish refuses while a file is left). Service role only:
+  `begin_profile_deletion(actor, profile, version)` (creator; retry = same request, version = pending − 1),
+  `finish_profile_deletion(profile)` (`deleted` / `already_deleted` / `storage_object_present`), operator
+  `resume_profile_deletion(profile)` and `list_stalled_profile_deletions(interval)`. The app uses it only with
+  `EXPO_PUBLIC_PROFILE_DELETION=enabled`; until then deletion stays step 1 (hide + cancel invitations, not called permanent).
+  Checked locally in PGlite (51 scenarios); no live run yet.
 - **Expo Go on Android** crashes on `expo-notifications` (`src/services/notificationService.ts`, in `main` since `075eec4`,
   "ExpoTopicSubscriptionModule"), so profile details, sharing and medications do not open there. Not from this foundation;
   owner of notifications to check.
