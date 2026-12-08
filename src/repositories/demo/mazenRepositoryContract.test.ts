@@ -14,6 +14,13 @@ import { medicationRepository } from '../medicationRepository';
 import { prescriptionRepository } from '../prescriptionRepository';
 import { demoTables, setDemoCurrentAccount } from './demoDatabase';
 
+// The repository switch also loads the shared Supabase client (unused in demo mode), whose
+// session storage needs AsyncStorage: use the library's own Jest mock.
+jest.mock('@react-native-async-storage/async-storage', () =>
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  require('@react-native-async-storage/async-storage/jest/async-storage-mock'),
+);
+
 jest.setTimeout(30000);
 
 // Seed data (synthetic): "Demo Father" is created by Daniel and shared with Mohab (accepted).
@@ -58,7 +65,7 @@ describe('deletion rules (FR04, data plan §8)', () => {
     const medication = await medicationRepository.createMedication(FATHER, newMedication);
     const prescription = await prescriptionRepository.createPrescription(FATHER, prescriptionInput(medication.id));
 
-    await medicationRepository.deleteMedication(medication.id, medication.version);
+    await medicationRepository.deleteMedication(FATHER, medication.id, medication.version);
 
     const after = await prescriptionRepository.getPrescription(prescription.id);
     expect(after.medicines[0]).toMatchObject({ medicineName: 'Synthetic Med Contract', dosageInstructions: 'Once daily', medicationId: null });
@@ -76,19 +83,19 @@ describe('deletion rules (FR04, data plan §8)', () => {
 describe('stale edits and deletions are rejected (FR09)', () => {
   test('an update with an old version is rejected and does not overwrite the newer data', async () => {
     const medication = await medicationRepository.createMedication(FATHER, newMedication);
-    await medicationRepository.updateMedication(medication.id, medication.version, { ...newMedication, dosageInstructions: '2 tablets' });
+    await medicationRepository.updateMedication(FATHER, medication.id, medication.version, { ...newMedication, dosageInstructions: '2 tablets' });
 
     await expect(
-      medicationRepository.updateMedication(medication.id, medication.version, { ...newMedication, dosageInstructions: 'stale' }),
+      medicationRepository.updateMedication(FATHER, medication.id, medication.version, { ...newMedication, dosageInstructions: 'stale' }),
     ).rejects.toMatchObject({ code: 'stale_record' });
     expect((await medicationRepository.getMedication(medication.id)).dosageInstructions).toBe('2 tablets');
   });
 
   test('a stock update with an old version is rejected', async () => {
     const medication = await medicationRepository.createMedication(FATHER, newMedication);
-    await medicationRepository.updateStock(medication.id, medication.version, { remainingQuantity: 10, stockUnit: 'tablets', refillThreshold: 5 });
+    await medicationRepository.updateStock(FATHER, medication.id, medication.version, { remainingQuantity: 10, stockUnit: 'tablets', refillThreshold: 5 });
     await expect(
-      medicationRepository.updateStock(medication.id, medication.version, { remainingQuantity: 99, stockUnit: 'tablets', refillThreshold: 5 }),
+      medicationRepository.updateStock(FATHER, medication.id, medication.version, { remainingQuantity: 99, stockUnit: 'tablets', refillThreshold: 5 }),
     ).rejects.toMatchObject({ code: 'stale_record' });
   });
 
@@ -143,10 +150,10 @@ describe('profile access isolation and same-profile links', () => {
   test('invalid stock values are rejected by the repository, not only by the form', async () => {
     const medication = await medicationRepository.createMedication(FATHER, newMedication);
     await expect(
-      medicationRepository.updateStock(medication.id, medication.version, { remainingQuantity: -1, stockUnit: 'tablets', refillThreshold: 5 }),
+      medicationRepository.updateStock(FATHER, medication.id, medication.version, { remainingQuantity: -1, stockUnit: 'tablets', refillThreshold: 5 }),
     ).rejects.toMatchObject({ code: 'validation' });
     await expect(
-      medicationRepository.updateStock(medication.id, medication.version, {
+      medicationRepository.updateStock(FATHER, medication.id, medication.version, {
         remainingQuantity: Number.POSITIVE_INFINITY,
         stockUnit: 'tablets',
         refillThreshold: 5,

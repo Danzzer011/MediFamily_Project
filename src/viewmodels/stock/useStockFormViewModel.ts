@@ -95,7 +95,7 @@ export function useStockFormViewModel(profileId: string, medicationId: string) {
     busy.current = true;
     setSaving(true);
     try {
-      const saved = await medicationRepository.updateStock(medication.id, medication.version, stock);
+      const saved = await medicationRepository.updateStock(medication.profileId, medication.id, medication.version, stock);
       setMedication(saved);
       return true;
     } catch (error) {

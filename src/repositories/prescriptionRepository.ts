@@ -1,5 +1,7 @@
 import type { Prescription, PrescriptionInput, PrescriptionWithAttachment } from '../models/Prescription';
+import { DATA_SOURCE } from '../config/dataSource';
 import { demoPrescriptionRepository } from './demo/demoPrescriptionRepository';
+import { pendingPrescriptionRepository } from './supabase/pendingPrescriptionRepository';
 
 /**
  * Prescriptions (FR04) of one profile. Every operation acts as the signed-in account
@@ -28,6 +30,8 @@ export type PrescriptionRepository = {
   ): Promise<Prescription>;
 };
 
-// Phase 1 demonstration data, still in use until the shared Supabase foundation (Daniel) exists.
-// The Supabase adapter will implement this same interface; screens and ViewModels will not change.
-export const prescriptionRepository: PrescriptionRepository = demoPrescriptionRepository;
+// Demo data by default. In Supabase mode prescriptions are not connected yet (their migration
+// waits for the shared medical_documents table), so they report that clearly instead of using
+// demo records with a real login. The Supabase adapter will implement this same interface.
+export const prescriptionRepository: PrescriptionRepository =
+  DATA_SOURCE === 'supabase' ? pendingPrescriptionRepository : demoPrescriptionRepository;

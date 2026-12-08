@@ -146,3 +146,64 @@ None recorded yet. **Mazen to fill in.**
 ### Student review / decision
 
 **Pending: Mazen to complete** (e.g. whether to accept the 40 budget and rebalance rule, the Expo Go guard, and the hybrid plan for after Supabase).
+
+---
+
+## Entry 3: checkpoint, Supabase integration and prescription draft (3–8 Dec 2026)
+
+### Prompt / task (summary)
+- **3 Dec, from Mohab** (forwarded by Mazen), in steps:
+  1. a local checkpoint commit of the approved corrections, with the existing Git identity and no co-author trailer;
+  2. integrate `origin/daniel` with normal Git history in an isolated workspace;
+  3. write the medications migration under the shared contract;
+  4. implement the Supabase medication repository;
+  5. no final prescription migration until Mohab's `medical_documents` is applied;
+  6. prepare database tests.
+
+  Restrictions: no shared-database changes, no SDK upgrade, no force-push, rebase or push.
+- **8 Dec, from Mohab** (forwarded by Mazen): five checks his deletion workflow needs from the prescription schema.
+
+### Generated output (summary)
+- Checkpoint `37cda75` (local branch `mazen/medications-checkpoint`); merge `be748fd` of `origin/daniel`.
+- Medication migration (RLS SELECT/INSERT, RPC writes with profile lock and version check, Daniel's triggers).
+- Supabase medication adapter with 20 tests.
+- `pendingPrescriptionRepository` for `supabase` mode.
+- Prescriptions **draft** in `supabase/drafts/`.
+- Two local database runners (PGlite).
+
+### Critical evaluation and risks
+- **Bugs the AI caught in its own draft before reporting:**
+  - `save_prescription` first inserted and then updated a new prescription, which would have started it at version 2;
+  - the "link cleared" trigger also fired when a link was **set**, which would have bumped the version twice.
+
+  Both were fixed before the tests were run.
+- **Test-harness problems found by running:**
+  - the Jest mock factory referenced non-`mock`-prefixed variables;
+  - the contract test failed after the merge because Daniel's client imports AsyncStorage;
+  - a meaningless self-comparison assertion was replaced with a behaviour check.
+- **The local database checks are an emulation:**
+  - `auth.uid()`, the roles and Supabase's grants are stand-ins, and `medical_documents` is a stand-in for Mohab's table;
+  - they prove the SQL logic on PostgreSQL 17, not the Supabase deployment;
+  - the real-account runs are still pending.
+- **Design decision with a team impact:** the write RPCs take `p_profile_id`, so missing-vs-no-access never leaks. This changed my repository interface.
+- Dependencies were installed only from Daniel's lockfile (`npm ci`) in the isolated worktree. PGlite was installed only in a temporary folder.
+
+### Verification evidence
+- Jest: 188/188, with tsc and lint passing.
+- Local database checks: medications 50/50, prescriptions draft 37/37.
+- Mutation checks: 4 rules removed, each caught.
+- Not applied to any Supabase project.
+
+### Student review / decision
+**Pending: Mazen to complete.**
+
+### Entry 3 addendum: Mohab's handoff (8 Dec 2026)
+- **Task:** verify the prescription draft against Mohab's real `medical_documents` migrations and deletion flow (`Mazen_Handoff.zip`).
+- **Handling:** the ZIP was extracted into an isolated scratch folder and read only; none of its code was executed except its SQL migrations inside the local PostgreSQL emulation.
+- **Findings and changes:**
+  - the medications migration timestamp `20261203120000` sat between two of Mohab's applied migrations, so it was renamed to `20261208120000`;
+  - the draft needed no change; 43/43 on his real migrations;
+  - his own deletion-migration guard accepts the draft's foreign key and rejects a broken one.
+- **Problem in the AI's own harness:** the test upload used `INSERT … RETURNING`, which his storage policies correctly refuse (no client reads). It was fixed in the test, not in his schema.
+- **Still unverified:** everything on the real MediFamily-test project (Edge Function over HTTP, real Storage).
+- **Student review:** pending.

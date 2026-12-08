@@ -42,15 +42,15 @@ function scheduleFields(input: MedicationInput) {
 }
 
 /**
- * Finds a medication for a versioned change, as the backend's atomic version check would.
- * A missing medication is reported as stale: someone else deleted it after it was opened.
+ * Finds a medication for a versioned change, in the same order as the server functions:
+ * the profile is checked first (no access -> error, nothing revealed), then the medication of
+ * THAT profile. Missing or changed since it was opened -> stale (reload needed).
  */
-function findCurrentMedication(medicationId: string, expectedVersion: number): Medication {
+function findCurrentMedication(profileId: string, medicationId: string, expectedVersion: number): Medication {
   const account = requireDemoAccount();
-  const medication = demoTables.medications.find((m) => m.id === medicationId);
-  if (!medication) throw new AppError('stale_record');
-  findAccessibleProfile(medication.profileId, account.id);
-  if (medication.version !== expectedVersion) throw new AppError('stale_record');
+  findAccessibleProfile(profileId, account.id);
+  const medication = demoTables.medications.find((m) => m.id === medicationId && m.profileId === profileId);
+  if (!medication || medication.version !== expectedVersion) throw new AppError('stale_record');
   return medication;
 }
 
@@ -95,17 +95,17 @@ export const demoMedicationRepository: MedicationRepository = {
     return copyMedication(medication);
   },
 
-  async updateMedication(medicationId, expectedVersion, input) {
+  async updateMedication(profileId, medicationId, expectedVersion, input) {
     await demoRequest('write');
     checkInput(input);
-    const medication = findCurrentMedication(medicationId, expectedVersion);
+    const medication = findCurrentMedication(profileId, medicationId, expectedVersion);
     Object.assign(medication, scheduleFields(input), { version: medication.version + 1, updatedAt: nowIso() });
     return copyMedication(medication);
   },
 
-  async deleteMedication(medicationId, expectedVersion) {
+  async deleteMedication(profileId, medicationId, expectedVersion) {
     await demoRequest('write');
-    findCurrentMedication(medicationId, expectedVersion);
+    findCurrentMedication(profileId, medicationId, expectedVersion);
     removeWhere(demoTables.medications, (m) => m.id === medicationId);
     // prescriptions keep the written medicine; only the link is cleared, which changes their
     // version so an open prescription form cannot restore the removed link (data plan §7)
@@ -118,10 +118,10 @@ export const demoMedicationRepository: MedicationRepository = {
     }
   },
 
-  async updateStock(medicationId, expectedVersion, stock) {
+  async updateStock(profileId, medicationId, expectedVersion, stock) {
     await demoRequest('write');
     if (stock) checkStock(stock);
-    const medication = findCurrentMedication(medicationId, expectedVersion);
+    const medication = findCurrentMedication(profileId, medicationId, expectedVersion);
     Object.assign(medication, {
       remainingQuantity: stock?.remainingQuantity ?? null,
       stockUnit: stock ? stock.stockUnit.trim() : null,

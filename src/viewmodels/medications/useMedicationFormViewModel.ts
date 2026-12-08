@@ -206,7 +206,7 @@ export function useMedicationFormViewModel(profileId: string, medicationId?: str
     try {
       let warning = '';
       if (medicationId) {
-        await medicationRepository.updateMedication(medicationId, version, result.input);
+        await medicationRepository.updateMedication(profileId, medicationId, version, result.input);
       } else {
         const created = await medicationRepository.createMedication(profileId, result.input);
         if (fromPrescription) {
@@ -260,7 +260,7 @@ export function useMedicationFormViewModel(profileId: string, medicationId?: str
     setDeleting(true);
     setDeleteError('');
     try {
-      await medicationRepository.deleteMedication(medicationId, version);
+      await medicationRepository.deleteMedication(profileId, medicationId, version);
       setConfirmingDelete(false);
       // the removed medication's pending reminders are cancelled here
       const warning = await refreshAfterSave(account?.id, profileId);
