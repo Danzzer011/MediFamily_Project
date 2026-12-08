@@ -139,4 +139,9 @@ export const demoProfileRepository: ProfileRepository = {
     removeWhere(demoTables.prescriptions, (p) => p.profileId === profileId);
     removeWhere(demoTables.documents, (d) => d.profileId === profileId);
   },
+
+  // demo deletion finishes at once, so nothing is ever left unfinished
+  async listUnfinishedDeletions() {
+    return [];
+  },
 };

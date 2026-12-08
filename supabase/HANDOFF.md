@@ -28,6 +28,7 @@ URL and publishable key are shared privately in the team channel.
 | 1 | `supabase/migrations/20261202000000_profiles_and_sharing.sql` | yes (2 Dec) – unchanged since |
 | 2 | `supabase/migrations/20261202000100_shared_helpers_and_membership_rpcs.sql` | yes (3 Dec) |
 | 3+ | each module's own migration, **later timestamp** (e.g. `20261203…_appointments.sql`) | – |
+| after Mohab's Task 13 | `supabase/migrations/20261208000100_profile_deletion_step2.sql` + Edge Function `supabase/functions/delete-profile` | **no** – draft, deploy together with Mohab |
 
 Applied to the test project only, not to any shared database.
 
@@ -74,6 +75,15 @@ create trigger appointments_30_bump_version before update on public.appointments
   for each row execute function public.tg_bump_version();
 ```
 
+> **Warning – never protect a foreign key column that the database clears itself.** Do not pass a column that has
+> `ON DELETE SET NULL` (for example `prescriptions.attachment_document_id`, which points at `medical_documents`) to
+> `tg_protect_columns`. When the referenced row is deleted, Postgres clears that column with an UPDATE, the trigger would
+> put the old value back, and Postgres does not re-check the foreign key after a BEFORE trigger changes a referential
+> action – the prescription would keep pointing at a deleted document. Protect such a column in the module's update RPC
+> instead (reject or ignore changes there). `tg_bump_version` is fine on that table: clearing the link raises the version.
+> Check: `select tgname, encode(tgargs, 'escape') from pg_trigger where tgrelid = 'public.prescriptions'::regclass and not tgisinternal;`
+> must not list `attachment_document_id`.
+
 ## 6. Server functions (RPCs) the app calls
 
 Migration 1: `update_profile_basic(uuid, integer, text, date)`, `update_profile_health(uuid, integer, text, text, text, text, jsonb)`,
@@ -111,6 +121,10 @@ everywhere else. Direct `DELETE` on `profile_members` is revoked and its policy 
 - **No direct client UPDATE or DELETE** on the new tables: `revoke update, delete on public.<table> from authenticated;`
   changes go through RPCs that follow `update_profile_basic`: `require_version` → `lock_profile_for_change` (profile
   first) → lock the row → compare version → update.
+- **The `on delete cascade` is required**: profile deletion step 2 removes the profile row and relies on it. A
+  `restrict` / `no action` foreign key to `family_profiles` would leave a deleted profile pending forever (503). Check:
+  `select conrelid::regclass from pg_constraint where contype = 'f' and confrelid = 'public.family_profiles'::regclass and confdeltype <> 'c';`
+  (must return no rows).
 - Works for `medical_documents`, `appointments`, `health_measurements`, `medications`, `prescriptions`, `symptoms`:
   sharing, revoking and deletion then apply to every module at once.
 - **Storage** (confirmed 3 Dec): private bucket **`medical-documents`**, object path **`{profile_id}/{upload_id}/{file_name}`**.
@@ -135,7 +149,10 @@ everywhere else. Direct `DELETE` on `profile_members` is revoked and its policy 
   `stale_record` / `not_allowed` / `not_found` / `validation:<text>` from our functions; network → `offline`;
   expired or missing login (`PGRST301`, `PGRST303`, "JWT expired", `session_expired`, `refresh_token_not_found`, …) →
   `auth` "Your session has ended. Please log in again."; `42501` → `not_allowed`; foreign key `23503` → `not_found`;
-  `23514`/`23505`/`23502` → `validation`; invalid input `22P02`/`22007`/`22008`/`22003`/`22001`/`22023` → `validation`.
+  `23514`/`23505`/`23502` → `validation`; invalid input `22P02`/`22007`/`22008`/`22003`/`22001`/`22023` → `validation`;
+  `57014` (statement cancelled, e.g. statement timeout while waiting for a lock) → `unknown` with
+  "The server took too long and stopped this request. Nothing was changed. Please try again." – decided by the code
+  only, never treated as offline or a login problem, and never retried automatically (the user decides).
 - `supabaseSharingRepository` – `revokeMember` / `leaveProfile` call the new RPCs.
 - `src/config/dataSource.ts` – `DATA_SOURCE` demo/supabase switch; both modes work. The demo-data notice shows only in
   demo mode on my screens; other modules keep it until they move to Supabase (`dataSource={DATA_SOURCE}`).
@@ -162,8 +179,16 @@ everywhere else. Direct `DELETE` on `profile_members` is revoked and its policy 
 
 ## 10. Known limitations
 
-- **Profile deletion is step 1 only** (hide + cancel invitations). Step 2 (Storage cleanup, then row delete so records
-  cascade) is not built – with the documents module.
+- **Profile deletion step 2 is written but not deployed.** Migration `20261208000100_profile_deletion_step2.sql` and the
+  `delete-profile` Edge Function follow Mohab's document deletion contract (retired paths, path lock 13006, profile ->
+  documents -> paths lock order, pending first, Storage API removal, finish refuses while a file is left). Service role only:
+  `begin_profile_deletion(actor, profile, version)` (creator; retry = same request, version = pending − 1),
+  `finish_profile_deletion(profile)` (`deleted` / `already_deleted` / `storage_object_present`), operator
+  `resume_profile_deletion(profile)` and `list_stalled_profile_deletions(interval)`. The app uses it only with
+  `EXPO_PUBLIC_PROFILE_DELETION=enabled`; until then deletion stays step 1 (hide + cancel invitations, not called permanent).
+  Also: upload guard trigger `medical_document_a_profile_guard` on `storage.objects` (refuses uploads into a pending or
+  deleted profile's folder) and the creator RPC `list_my_unfinished_profile_deletions()` (the app's "Finish deleting").
+  Checked locally in PGlite (90 scenarios) and on real PostgreSQL 17 for the upload race (9); no live run yet.
 - **Expo Go on Android** crashes on `expo-notifications` (`src/services/notificationService.ts`, in `main` since `075eec4`,
   "ExpoTopicSubscriptionModule"), so profile details, sharing and medications do not open there. Not from this foundation;
   owner of notifications to check.

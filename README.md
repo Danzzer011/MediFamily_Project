@@ -16,6 +16,10 @@ To give your own table the same access rules as profiles, add `profile_id uuid n
 public.family_profiles (id) on delete cascade` and use `public.has_profile_access(profile_id)` in its policies.
 Then switch your repository the same way as `src/repositories/profileRepository.ts`.
 
+Deleting a profile: by default (with Supabase) it only hides the profile from everyone. Full deletion (its files, then
+the profile and all its records) needs migration `20261208000100_profile_deletion_step2.sql` and the `delete-profile`
+Edge Function deployed; only then add `EXPO_PUBLIC_PROFILE_DELETION=enabled` to `.env.local`.
+
 The login session is kept by the shared client in `src/config/supabase.ts`. On phones it is saved encrypted
 (AES-256 key in `expo-secure-store`, encrypted session in AsyncStorage, see `src/config/encryptedSessionStorage.ts`);
 on the web it uses the browser's localStorage.
