@@ -1,9 +1,9 @@
 import { getSupabase, requireUserId } from '../../config/supabase';
 import { AppError } from '../../models/errors';
-import { DOCUMENT_CATEGORIES, type DocumentCategory, type MedicalDocument } from '../../models/MedicalDocument';
 import type { Prescription, PrescriptionInput, PrescriptionMedicine } from '../../models/Prescription';
 import { prescriptionInputProblem } from '../../models/prescriptionValidation';
 import type { PrescriptionRepository } from '../prescriptionRepository';
+import { type DocumentRow, toMedicalDocument } from './supabaseDocumentRepository';
 import { unwrap } from './supabaseErrors';
 
 // Rows of supabase/migrations/20261208120100_prescriptions.sql
@@ -28,26 +28,12 @@ export type PrescriptionRow = {
   prescription_medicines?: PrescriptionMedicineRow[] | null;
 };
 
-// A row of Mohab's medical_documents (metadata only; the file is opened through his
-// download-document Edge Function, never from here).
-type DocumentRow = {
-  id: string;
-  version: number;
-  created_at: string;
-  updated_at: string;
-  profile_id: string;
-  title: string;
-  category: string;
-  relevant_date: string;
-  storage_path: string;
-  original_file_name: string;
-  mime_type: string;
-};
-
 const PRESCRIPTION_COLUMNS =
   'id, version, created_at, updated_at, profile_id, doctor_name, speciality, visit_date, attachment_document_id, ' +
   'prescription_medicines(id, medicine_name, dosage_instructions, medication_id, position)';
 
+// The columns of Mohab's DocumentRow (metadata only; the file is opened through his
+// download-document Edge Function, never from here).
 const DOCUMENT_COLUMNS =
   'id, version, created_at, updated_at, profile_id, title, category, relevant_date, storage_path, original_file_name, mime_type';
 
@@ -73,25 +59,6 @@ export function toPrescription(row: PrescriptionRow): Prescription {
     visitDate: row.visit_date,
     medicines,
     attachmentDocumentId: row.attachment_document_id,
-  };
-}
-
-function toDocument(row: DocumentRow): MedicalDocument {
-  const category = (DOCUMENT_CATEGORIES as readonly string[]).includes(row.category)
-    ? (row.category as DocumentCategory)
-    : 'other';
-  return {
-    id: row.id,
-    version: row.version,
-    createdAt: row.created_at,
-    updatedAt: row.updated_at,
-    profileId: row.profile_id,
-    title: row.title,
-    category,
-    relevantDate: row.relevant_date,
-    storagePath: row.storage_path,
-    originalFileName: row.original_file_name,
-    mimeType: row.mime_type,
   };
 }
 
@@ -146,7 +113,7 @@ export const supabasePrescriptionRepository: PrescriptionRepository = {
     if (!row) throw new AppError('not_found', 'This prescription no longer exists.');
     const prescription = toPrescription(row);
     if (!prescription.attachmentDocumentId) return { ...prescription, attachment: null, attachmentMissing: false };
-    // Mohab's read policy hides documents that are being deleted: then the link shows as missing
+    // Mohab's row type and mapper; his read policy hides documents that are being deleted: then the link shows as missing
     const document = unwrap(
       await getSupabase()
         .from('medical_documents')
@@ -155,7 +122,7 @@ export const supabasePrescriptionRepository: PrescriptionRepository = {
         .eq('profile_id', prescription.profileId)
         .maybeSingle<DocumentRow>(),
     );
-    return { ...prescription, attachment: document ? toDocument(document) : null, attachmentMissing: !document };
+    return { ...prescription, attachment: document ? toMedicalDocument(document) : null, attachmentMissing: !document };
   },
 
   async createPrescription(profileId, input) {

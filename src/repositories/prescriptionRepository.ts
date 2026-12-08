@@ -1,7 +1,7 @@
 import type { Prescription, PrescriptionInput, PrescriptionWithAttachment } from '../models/Prescription';
 import { DATA_SOURCE } from '../config/dataSource';
 import { demoPrescriptionRepository } from './demo/demoPrescriptionRepository';
-import { pendingPrescriptionRepository } from './supabase/pendingPrescriptionRepository';
+import { supabasePrescriptionRepository } from './supabase/supabasePrescriptionRepository';
 
 /**
  * Prescriptions (FR04) of one profile. Every operation acts as the signed-in account
@@ -33,10 +33,7 @@ export type PrescriptionRepository = {
   ): Promise<Prescription>;
 };
 
-// Demo data by default. In Supabase mode the adapter (supabasePrescriptionRepository) is ready and
-// tested, but it is switched on only together with Mohab's Supabase documentRepository: until that
-// is merged, documentRepository is still the demo one, and a new attachment would be uploaded into
-// demo data with a real login. Switch: replace pendingPrescriptionRepository below with
-// supabasePrescriptionRepository once documentRepository uses Supabase.
+// Demo data by default. In Supabase mode prescriptions are saved in Supabase, and attachments are
+// medical documents of the same profile (Mohab's Supabase documentRepository).
 export const prescriptionRepository: PrescriptionRepository =
-  DATA_SOURCE === 'supabase' ? pendingPrescriptionRepository : demoPrescriptionRepository;
+  DATA_SOURCE === 'supabase' ? supabasePrescriptionRepository : demoPrescriptionRepository;

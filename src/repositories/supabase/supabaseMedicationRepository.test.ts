@@ -238,14 +238,15 @@ describe('data source switch', () => {
     return loaded;
   }
 
-  test('supabase mode uses the Supabase medication adapter, and prescriptions say they are not connected', async () => {
+  test('supabase mode uses the Supabase medication and prescription adapters', async () => {
     const { medication, prescription } = loadRepositories('supabase');
     expect(Object.keys(medication as object).sort()).toEqual(Object.keys(repo).sort());
     // it really talks to Supabase (the mocked client), not to the demo data
     mockResult = { data: [], error: null };
     await (medication as { listMedications(id: string): Promise<unknown> }).listMedications('prof-1');
     expect(mockCalls).toContainEqual({ kind: 'from', args: ['medications'] });
-    await expect(prescription.listPrescriptions('prof-1')).rejects.toThrow('Prescriptions are not connected to the cloud yet');
+    await prescription.listPrescriptions('prof-1');
+    expect(mockCalls).toContainEqual({ kind: 'from', args: ['prescriptions'] });
   });
 
   test('demo mode keeps the demo adapters (no Supabase calls)', async () => {

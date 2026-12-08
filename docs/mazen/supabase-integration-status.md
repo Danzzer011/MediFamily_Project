@@ -33,7 +33,7 @@ Branch `mazen/medications-supabase` (local only, not pushed). Workspace: `MediFa
   - times `HH:mm:ss` → `HH:mm`; numeric → number; unknown stock stays `null`.
 - `medicationRepository` picks the adapter by `DATA_SOURCE`, so demo mode is unchanged.
 - **Interface change (mine only):** `updateMedication` / `deleteMedication` / `updateStock` now take `profileId` first. The callers (the medication form and stock form ViewModels, the demo adapter, the contract tests) are updated.
-- Prescriptions in `supabase` mode: `pendingPrescriptionRepository` shows "Prescriptions are not connected to the cloud yet…" instead of mixing a real login with demo records.
+- Prescriptions in `supabase` mode: `supabasePrescriptionRepository` (switched on after merging Mohab's de1599c, whose documentRepository uses Supabase). Until the prescriptions migration is applied, these screens show the load error.
 - MVVM, validation, refill rules, version protection, demo mode and `mf-med:` reminder isolation are unchanged.
 
 ## 4. Prescriptions: `supabase/drafts/prescriptions.draft.sql` (draft only)
